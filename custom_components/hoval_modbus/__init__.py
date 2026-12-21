@@ -38,6 +38,8 @@ async def async_setup_entry(hass, entry) -> bool:
         raise ConfigEntryNotReady(str(err)) from err
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if coordinator.found:
+        entry.async_create_background_task(hass, coordinator.async_refresh(), "Hoval initial refresh")
     coordinator.async_start_scan()
     return True
 

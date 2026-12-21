@@ -31,6 +31,7 @@ class HovalScanProgress(SensorEntity):
     _attr_icon = "mdi:progress-check"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 3
     _attr_should_poll = False
 
     def __init__(self, entry) -> None:
@@ -44,19 +45,23 @@ class HovalScanProgress(SensorEntity):
         self.async_on_remove(self.coordinator.async_add_scan_listener(self._handle_progress))
 
     def _handle_progress(self) -> None:
-        update = (self.native_value, self.coordinator.scan_status, self.coordinator.scan_unit)
+        coordinator = self.coordinator
+        update = (
+            coordinator.scan_checked, coordinator.scan_status,
+            coordinator.scan_unit, len(coordinator.found),
+        )
         if update != self._last_update:
             self._last_update = update
             self.async_write_ha_state()
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> int | float:
         coordinator = self.coordinator
         if coordinator.scan_complete:
             return 100
         if not coordinator.scan_total:
             return 0
-        return min(99, coordinator.scan_checked * 100 // coordinator.scan_total)
+        return min(99.999, round(coordinator.scan_checked * 100 / coordinator.scan_total, 3))
 
     @property
     def extra_state_attributes(self) -> dict:

@@ -15,7 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from openpyxl.utils.exceptions import InvalidFileException
 from pymodbus.client import AsyncModbusTcpClient
-from pymodbus.exceptions import ModbusException
+from pymodbus.exceptions import ModbusException, ModbusIOException
 
 from .catalog import Datapoint, blocks, filter_catalog, load_catalog
 from .const import (
@@ -203,6 +203,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             return await self.read_functions[function](
                 address, count=count, **{self.unit_parameter: unit}
             )
+        except (ModbusIOException, TimeoutError):
+            # A silent unit can make PyModbus close the socket. The next
+            # request will reconnect and can still use the other unit or FC.
+            return None
         except ModbusException:
             if not self.client.connected:
                 raise
