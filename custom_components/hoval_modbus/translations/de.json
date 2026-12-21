@@ -7,7 +7,16 @@
           "host": "Gateway-Hostname oder IP-Adresse",
           "port": "TCP-Port",
           "register_type": "Lesefunktion",
-          "scan_interval": "Abfrageintervall (Sekunden)"
+          "scan_interval": "Abfrageintervall (Sekunden)",
+          "heating_circuits": "Anzahl Heizkreise",
+          "solar": "Solarthermie (SOL)",
+          "extra_modules": "Weitere TopTronic E-Module"
+        },
+        "data_description": {
+          "register_type": "Auto versucht zuerst FC03. Liefert ein Datenpunkt dabei keinen gültigen Wert, versucht die Integration FC04.",
+          "heating_circuits": "Automatisch prüft alle Heizkreise. Eine feste Anzahl prüft nur die Heizkreise ab Nummer 1 bis zu dieser Anzahl.",
+          "solar": "Aktivieren, wenn ein Hoval-Solarmodul vorhanden ist.",
+          "extra_modules": "Der Wärmeerzeuger (WEZ) ist immer enthalten. Wähle hier die weiteren Module deiner Anlage."
         }
       }
     },
@@ -34,6 +43,41 @@
     },
     "write_unconfirmed": {
       "message": "Das Gateway hat den Schreibbefehl angenommen. Der gewünschte Wert wurde beim anschließenden Auslesen noch nicht bestätigt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "heating_circuits": "Anzahl Heizkreise",
+          "solar": "Solarthermie (SOL)",
+          "extra_modules": "Weitere TopTronic E-Module"
+        },
+        "title": "Hoval-Anlage",
+        "data_description": {
+          "heating_circuits": "Automatisch prüft alle Heizkreise. Eine feste Anzahl prüft nur die Heizkreise ab Nummer 1 bis zu dieser Anzahl.",
+          "solar": "Aktivieren, wenn ein Hoval-Solarmodul vorhanden ist.",
+          "extra_modules": "Der Wärmeerzeuger (WEZ) ist immer enthalten. Wähle hier die weiteren Module deiner Anlage."
+        }
+      }
+    }
+  },
+  "selector": {
+    "heating_circuits": {
+      "options": {
+        "auto": "Automatisch"
+      }
+    },
+    "extra_modules": {
+      "options": {
+        "HKW": "Heizkreis und Warmwasser (HKW)",
+        "PS": "Pufferspeicher (PS)",
+        "FW": "Frischwasser (FW)",
+        "MWA": "MWA",
+        "GLT": "Gebäudeleittechnik (GLT)",
+        "HV": "Wohnraumlüftung (HV)",
+        "GW": "Gateway (GW)"
+      }
     }
   }
 }

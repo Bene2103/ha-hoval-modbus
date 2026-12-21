@@ -7,7 +7,16 @@
           "host": "Gateway hostname or IP",
           "port": "TCP port",
           "register_type": "Read function",
-          "scan_interval": "Polling interval (seconds)"
+          "scan_interval": "Polling interval (seconds)",
+          "heating_circuits": "Number of heating circuits",
+          "solar": "Solar thermal (SOL)",
+          "extra_modules": "Additional TopTronic E modules"
+        },
+        "data_description": {
+          "register_type": "Auto tries FC03 first. If a data point returns no valid value, the integration tries FC04.",
+          "heating_circuits": "Automatic checks all heating circuits. A fixed count checks only the circuits from 1 through that count.",
+          "solar": "Enable if a Hoval solar module is installed.",
+          "extra_modules": "The heat generator (WEZ) is always included. Select any other modules installed on your system."
         }
       }
     },
@@ -34,6 +43,41 @@
     },
     "write_unconfirmed": {
       "message": "The gateway accepted the write request. The requested value was not confirmed by the subsequent read."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "heating_circuits": "Number of heating circuits",
+          "solar": "Solar thermal (SOL)",
+          "extra_modules": "Additional TopTronic E modules"
+        },
+        "title": "Hoval installation",
+        "data_description": {
+          "heating_circuits": "Automatic checks all heating circuits. A fixed count checks only the circuits from 1 through that count.",
+          "solar": "Enable if a Hoval solar module is installed.",
+          "extra_modules": "The heat generator (WEZ) is always included. Select any other modules installed on your system."
+        }
+      }
+    }
+  },
+  "selector": {
+    "heating_circuits": {
+      "options": {
+        "auto": "Automatic"
+      }
+    },
+    "extra_modules": {
+      "options": {
+        "HKW": "Heating circuit and hot water (HKW)",
+        "PS": "Buffer storage (PS)",
+        "FW": "Fresh water (FW)",
+        "MWA": "MWA",
+        "GLT": "Building management (GLT)",
+        "HV": "Comfort ventilation (HV)",
+        "GW": "Gateway (GW)"
+      }
     }
   }
 }

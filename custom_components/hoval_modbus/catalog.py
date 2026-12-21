@@ -2,17 +2,56 @@
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from itertools import groupby
+import logging
 from pathlib import Path
 
 from openpyxl import load_workbook
 
-from .const import DIRECT_UNIT_ID, MAX_BLOCK_WORDS
+from .const import (
+    CONF_EXTRA_MODULES,
+    CONF_HEATING_CIRCUITS,
+    CONF_SOLAR,
+    DIRECT_UNIT_ID,
+    EXTRA_MODULES,
+    HEATING_CIRCUITS_AUTO,
+    MAX_BLOCK_WORDS,
+)
 
 _TYPE_BITS = {"U8": 8, "S8": 8, "S16": 16, "U16": 16, "U32": 32, "S32": 32, "S64": 64, "LIST": 16}
 _REQUIRED = {"Register Address", "UnitId", "UnitName", "DatapointName", "TypeName", "Decimal"}
 _IDENTITY = ("FunctionGroup", "FunctionNumber", "DatapointId", "TypeName")
+_LOGGER = logging.getLogger(__name__)
+_DASHBOARD_POINTS = {
+    ("WEZ", 0, 0): "outdoor",
+    ("WEZ", 2, 4): "hot_water",
+    ("HKW", 2, 4): "hot_water",
+    ("WEZ", 1, 2): "flow",
+    ("HKW", 1, 2): "flow",
+    ("FW", 1, 2): "flow",
+    ("WEZ", 60, 17): "generator",
+    ("WEZ", 10, 1007): "target",
+    ("WEZ", 10, 9075): "operation",
+    ("WEZ", 10, 23002): "electric_power",
+    ("SOL", 22, 14): "collector",
+    ("SOL", 22, 2030): "solar_power",
+    ("SOL", 23, 16): "solar_storage",
+}
+
+
+def _decimal_places(value: object) -> int | None:
+    """Read the exponent from numeric and text-formatted Excel cells."""
+    text = "" if value is None else str(value).strip()
+    if not text:
+        return 0
+    try:
+        places = Decimal(text.replace(",", "."))
+    except InvalidOperation:
+        return None
+    if places.is_finite() and 0 <= places <= 9 and places == places.to_integral_value():
+        return int(places)
+    return None
 
 
 @dataclass(frozen=True)
@@ -29,6 +68,9 @@ class Datapoint:
     labels: tuple[str, ...] = ()
     write_range: tuple[int, int, int] | None = None
     write_mask: int = 0
+    function_group: int | None = None
+    function_number: int | None = None
+    point_id: int | None = None
 
     @property
     def key(self) -> str:
@@ -41,6 +83,22 @@ class Datapoint:
     @property
     def words(self) -> int:
         return max(1, _TYPE_BITS[self.datatype] // 16)
+
+    @property
+    def heating_circuit(self) -> int | None:
+        if self.module in ("WEZ", "HKW", "FW") and self.function_group == 1:
+            if self.function_number is not None and 0 <= self.function_number < 5:
+                return self.function_number + 1
+        return None
+
+    @property
+    def dashboard_metric(self) -> str | None:
+        if self.module == "WEZ" and self.function_group == 10 and self.function_number != 1:
+            return None
+        if (self.module, self.function_group) in (("WEZ", 2), ("HKW", 2), ("SOL", 22), ("SOL", 23)):
+            if self.function_number != 0:
+                return None
+        return _DASHBOARD_POINTS.get((self.module, self.function_group, self.point_id))
 
     def list_label(self, code: int) -> str:
         if code >= len(self.labels) or not self.labels[code]:
@@ -107,6 +165,7 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
 
     points = {}
     consumed = set()
+    invalid_decimals = 0
     for (unit, address), row in sorted(indexed.items()):
         datatype = cell(row, "TypeName")
         if (unit, address) in consumed or datatype not in _TYPE_BITS:
@@ -117,18 +176,33 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
         qualifier = str(cell(row, "Function name") or "").strip()
         if qualifier and qualifier.casefold() not in name.casefold():
             name = f"{qualifier} · {name}"
-        decimals = cell(row, "Decimal")
+        decimals = _decimal_places(cell(row, "Decimal"))
+        if decimals is None:
+            invalid_decimals += 1
+            continue
+        identity = tuple(cell(row, column) for column in _IDENTITY)
+        module = str(cell(row, "UnitName"))
+        unit_of_measurement = str(cell(row, "unit") or "").strip()
+        # The WEZ flow setpoint is reported in tenths despite a zero exponent
+        # in workbook V2-11-11 (unit 1, register 18724).
+        if (
+            decimals == 0
+            and module == "WEZ"
+            and identity == (10, 1, 1007, "S16")
+            and unit_of_measurement == "°C"
+        ):
+            decimals = 1
         labels = (
             tuple(str(cell(row, f"Text {index}") or "").strip() for index in range(32))
             if datatype == "LIST" else ()
         )
         point = Datapoint(
-            unit, address, str(cell(row, "UnitName")), name, datatype,
-            decimals if type(decimals) is int and 0 <= decimals <= 9 else 0,
-            str(cell(row, "unit") or "").strip(), labels,
+            unit, address, module, name, datatype, decimals, unit_of_measurement, labels,
+            function_group=cell(row, "FunctionGroup"),
+            function_number=cell(row, "FunctionNumber"),
+            point_id=cell(row, "DatapointId"),
         )
         siblings = [(unit, address + offset) for offset in range(1, point.words)]
-        identity = tuple(cell(row, column) for column in _IDENTITY)
         if any(
             key not in indexed or tuple(cell(indexed[key], column) for column in _IDENTITY) != identity
             for key in siblings
@@ -165,9 +239,29 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
         points.setdefault("65:1291", replace(
             points["80:1291"], unit=65, write_range=None, write_mask=0,
         ))
+    if invalid_decimals:
+        _LOGGER.warning("Skipped %s Hoval datapoints with invalid Decimal values", invalid_decimals)
     if not points:
         raise ValueError("The Hoval workbook contains no compatible data points")
     return points
+
+
+def filter_catalog(points: dict[str, Datapoint], settings: dict) -> dict[str, Datapoint]:
+    """Keep the workbook points for components present in the installation."""
+    if not {CONF_EXTRA_MODULES, CONF_HEATING_CIRCUITS, CONF_SOLAR} & settings.keys():
+        return points
+    modules = {"WEZ", *settings.get(CONF_EXTRA_MODULES, EXTRA_MODULES)}
+    if settings.get(CONF_SOLAR, True):
+        modules.add("SOL")
+    maximum = settings.get(CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO)
+    circuit_limit = None if maximum == HEATING_CIRCUITS_AUTO else int(maximum)
+    return {
+        key: point for key, point in points.items()
+        if point.module in modules and (
+            circuit_limit is None or point.heating_circuit is None
+            or point.heating_circuit <= circuit_limit
+        )
+    }
 
 
 def blocks(points: Iterable[Datapoint]) -> Iterator[list[Datapoint]]:

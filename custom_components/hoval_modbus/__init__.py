@@ -1,5 +1,8 @@
 """Read a Hoval heat pump via a TopTronic E Modbus TCP gateway."""
 
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -7,6 +10,23 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from .coordinator import HovalCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT]
+
+async def async_setup(hass, config) -> bool:
+    """Serve the dashboard card as a frontend resource."""
+    await hass.http.async_register_static_paths([
+        StaticPathConfig(
+            "/hoval_modbus/hoval-dashboard-card.js",
+            str(Path(__file__).with_name("hoval-dashboard-card.js")),
+            False,
+        ),
+        StaticPathConfig(
+            "/hoval_modbus/icon.png",
+            str(Path(__file__).with_name("brand") / "icon.png"),
+            True,
+        ),
+    ])
+    return True
+
 
 async def async_setup_entry(hass, entry) -> bool:
     """Load the local catalog and start discovery after forwarding sensors."""

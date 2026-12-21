@@ -22,15 +22,34 @@ Copy `custom_components/hoval_modbus` to the `custom_components` directory in yo
 
 1. Save your Hoval register workbook as `TTE-GW-Modbus-datapoints.xlsx` in the Home Assistant configuration directory. The integration uses the English or German sheet, depending on the Home Assistant language.
 2. Restart Home Assistant and add **Hoval TopTronic E Modbus** under **Settings → Devices & services**.
-3. Enter the gateway host. The default port is 502, the default read function is FC03, and the default polling interval is 30 seconds.
+3. Enter the gateway host. The default port is 502 and the default polling interval is 30 seconds. Leave the read function on **Auto** unless you want to use only FC03 or only FC04.
+
+In **Auto**, the integration tries FC03 first and retries datapoints without a valid result using FC04. Once a function succeeds, it is tried first for that datapoint during polling and write verification. Entries created with the former FC03 default automatically use this mode. Existing FC04 entries keep using FC04.
+
+Select the number of heating circuits, whether a solar module is installed, and which additional TopTronic E modules to discover. **Automatic** checks all heating circuits on the selected modules. A fixed number checks only circuits numbered up to that count. Use **Configure** on an existing gateway entry to change these settings without recreating the entry. Older entries continue to check all modules until you save an installation profile.
 
 The integration's logo appears in Home Assistant 2026.3 and later.
+
+## Dashboard card
+
+1. In Home Assistant, open **Settings → Dashboards → Resources** and add `/hoval_modbus/hoval-dashboard-card.js` as a **JavaScript module**. Enable **Advanced Mode** in your profile if Resources is hidden.
+2. Reload the dashboard and add **Hoval TopTronic E** from the card picker. In a YAML dashboard, use:
+
+```yaml
+type: custom:hoval-dashboard-card
+```
+
+The card shows the available temperatures, operating mode, and power readings from your Hoval installation. Heating-circuit flow temperatures appear per circuit. Select a gateway when there are several, or open a reading's Home Assistant entity by selecting its tile.
+
+## Discovery and register access
 
 Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
 
 Single-register datapoints marked **Writable** also get a **Number** or **Select** control once discovered. Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. The integration sends a Modbus function 06 write only in response to a control action and reads back the register to verify the result. Multiword datapoints continue to be monitored as sensors.
 
 Hoval's workbook uses CAN module addresses. Addresses up to 255 are sent as the Modbus TCP unit ID. For higher CAN addresses, the integration probes the listed register using direct TCP unit ID 255. Support for that route depends on the gateway firmware. The additional SOL pair with unit 65 and register 1291 is included because it has been confirmed on one installation.
+
+The WEZ flow setpoint (Hoval datapoint 1007, function group 10, function 1) is scaled in tenths of a degree when the workbook lists `Decimal = 0` for it. For example, unit 1 register 18724 reports a setpoint of 31.0 °C from a raw value of 310.
 
 - [Hoval workbook download](https://www.hoval.com/tte-excelfiles)
 - [Hoval gateway manual](https://www.hoval.ch/medias/4214514-10-DE.pdf?context=bWFzdGVyfHJvb3R8MTU2NzM2M3xhcHBsaWNhdGlvbi9wZGZ8YURVMkwyZ3dNaTh4TURVMk1ERTJPRGd5TURjMk5pODBNakUwTlRFMExURXdMVVJGTG5Ca1pnfDYwYmY0NzA1ZTc3ZDEzY2JkNTViYjUyMjAzMTc5ZGQxZmNlYTQ4NGFlMTA5MTFjZmFjMWE1M2NkZDRmZmI3NzQ)

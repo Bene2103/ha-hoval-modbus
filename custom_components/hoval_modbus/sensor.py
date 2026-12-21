@@ -27,6 +27,14 @@ class HovalSensor(HovalEntity, SensorEntity):
     def __init__(self, coordinator, entry, key: str) -> None:
         super().__init__(coordinator, entry, key)
         point = self.point
+        if metric := point.dashboard_metric:
+            self._attr_extra_state_attributes = {
+                "hoval_gateway_id": entry.entry_id,
+                "hoval_gateway_name": entry.title,
+                "hoval_metric": metric,
+                "hoval_unit": point.unit,
+                "hoval_circuit": point.heating_circuit,
+            }
         if point.datatype != "LIST" and point.uom and len(point.uom) <= 32:
             self._attr_native_unit_of_measurement = point.uom
             if point.uom == UnitOfTemperature.CELSIUS:
