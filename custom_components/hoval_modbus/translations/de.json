@@ -29,6 +29,26 @@
     }
   },
   "entity": {
+    "sensor": {
+      "scan_progress": {
+        "name": "Scanfortschritt",
+        "state_attributes": {
+          "scan_status": {
+            "name": "Scanstatus",
+            "state": {
+              "idle": "Bereit",
+              "scanning": "Scan läuft",
+              "waiting_for_gateway": "Wartet auf das Gateway",
+              "complete": "Abgeschlossen"
+            }
+          },
+          "checked_datapoints": {"name": "Geprüfte Datenpunkte"},
+          "total_datapoints": {"name": "Datenpunkte insgesamt"},
+          "discovered_datapoints": {"name": "Erkannte Datenpunkte"},
+          "current_unit_id": {"name": "Aktuelle Unit-ID"}
+        }
+      }
+    },
     "button": {
       "scan_all": {
         "name": "Jetzt alles scannen"

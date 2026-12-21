@@ -29,6 +29,26 @@
     }
   },
   "entity": {
+    "sensor": {
+      "scan_progress": {
+        "name": "Scan progress",
+        "state_attributes": {
+          "scan_status": {
+            "name": "Scan status",
+            "state": {
+              "idle": "Ready",
+              "scanning": "Scanning",
+              "waiting_for_gateway": "Waiting for gateway",
+              "complete": "Complete"
+            }
+          },
+          "checked_datapoints": {"name": "Checked datapoints"},
+          "total_datapoints": {"name": "Total datapoints"},
+          "discovered_datapoints": {"name": "Discovered datapoints"},
+          "current_unit_id": {"name": "Current unit ID"}
+        }
+      }
+    },
     "button": {
       "scan_all": {
         "name": "Scan all now"

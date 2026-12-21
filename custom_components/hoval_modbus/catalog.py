@@ -17,6 +17,9 @@ from .const import (
     EXTRA_MODULES,
     HEATING_CIRCUITS_AUTO,
     MAX_BLOCK_WORDS,
+    SOL_ALTERNATE_UNIT,
+    SOL_REFERENCE_ADDRESS,
+    SOL_REFERENCE_UNIT,
 )
 
 _TYPE_BITS = {"U8": 8, "S8": 8, "S16": 16, "U16": 16, "U32": 32, "S32": 32, "S64": 64, "LIST": 16}
@@ -235,9 +238,10 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
         points[point.key] = point
 
     # This additional pair was observed on a gateway with a SOL unit ID of 65.
-    if "80:1291" in points:
-        points.setdefault("65:1291", replace(
-            points["80:1291"], unit=65, write_range=None, write_mask=0,
+    reference = f"{SOL_REFERENCE_UNIT}:{SOL_REFERENCE_ADDRESS}"
+    if reference in points:
+        points.setdefault(f"{SOL_ALTERNATE_UNIT}:{SOL_REFERENCE_ADDRESS}", replace(
+            points[reference], unit=SOL_ALTERNATE_UNIT, write_range=None, write_mask=0,
         ))
     if invalid_decimals:
         _LOGGER.warning("Skipped %s Hoval datapoints with invalid Decimal values", invalid_decimals)

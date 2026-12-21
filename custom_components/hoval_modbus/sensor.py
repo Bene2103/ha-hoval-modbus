@@ -1,8 +1,9 @@
 """Provide sensor entities as Hoval data points are discovered."""
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, PERCENTAGE, UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import DOMAIN
 from .entity import HovalEntity, add_discovered_entities
@@ -18,7 +19,55 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         model="TopTronic E Modbus Gateway",
     )
 
+    async_add_entities([HovalScanProgress(entry)])
     add_discovered_entities(entry, async_add_entities, HovalSensor, lambda point: True)
+
+
+class HovalScanProgress(SensorEntity):
+    """Report discovery progress even while the gateway is unavailable."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "scan_progress"
+    _attr_icon = "mdi:progress-check"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_should_poll = False
+
+    def __init__(self, entry) -> None:
+        self.coordinator = entry.runtime_data
+        self._attr_unique_id = f"{entry.entry_id}_scan_progress"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+        self._last_update = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.async_add_scan_listener(self._handle_progress))
+
+    def _handle_progress(self) -> None:
+        update = (self.native_value, self.coordinator.scan_status, self.coordinator.scan_unit)
+        if update != self._last_update:
+            self._last_update = update
+            self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> int:
+        coordinator = self.coordinator
+        if coordinator.scan_complete:
+            return 100
+        if not coordinator.scan_total:
+            return 0
+        return min(99, coordinator.scan_checked * 100 // coordinator.scan_total)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        coordinator = self.coordinator
+        return {
+            "scan_status": coordinator.scan_status,
+            "checked_datapoints": coordinator.scan_checked,
+            "total_datapoints": coordinator.scan_total,
+            "discovered_datapoints": len(coordinator.found),
+            "current_unit_id": coordinator.scan_unit,
+        }
 
 
 class HovalSensor(HovalEntity, SensorEntity):

@@ -1,9 +1,10 @@
 """Discover readable Hoval points and poll them over a shared Modbus TCP connection."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import timedelta
 from inspect import signature
-from itertools import groupby
+from itertools import accumulate, groupby
 import logging
 from pathlib import Path
 from zipfile import BadZipFile
@@ -31,9 +32,15 @@ from .const import (
     READ_HOLDING,
     READ_HOLDING_ONLY,
     READ_INPUT,
+    SOL_ALTERNATE_UNIT,
+    SOL_REFERENCE_ADDRESS,
+    SOL_REFERENCE_UNIT,
 )
 
 _LOGGER = logging.getLogger(__name__)
+_SOL_REFERENCE = f"{SOL_REFERENCE_UNIT}:{SOL_REFERENCE_ADDRESS}"
+_LEGACY_SOL_REFERENCE = f"{SOL_ALTERNATE_UNIT}:{SOL_REFERENCE_ADDRESS}"
+_SCAN_PLAN_VERSION = 2
 
 
 class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
@@ -52,6 +59,12 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.scan_cursor = 0
         self.scan_complete = False
         self.scan_task: asyncio.Task | None = None
+        self.scan_plan: list[list[Datapoint]] = []
+        self.scan_counts = [0]
+        self.scan_unit: int | None = None
+        self.scan_status = "idle"
+        self.scan_listeners: set[Callable[[], None]] = set()
+        self.solar_alternate_keys: set[str] = set()
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.client = AsyncModbusTcpClient(
             entry.data[CONF_HOST], port=entry.data[CONF_PORT], timeout=2, retries=0,
@@ -87,6 +100,21 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.points = filter_catalog(catalog, self.installation)
         cache = await self.store.async_load() or {}
         self.found = self.points.keys() & set(cache.get("found", []))
+        self.solar_alternate_keys = self.found & set(cache.get("solar_alternate_keys", []))
+        solar_points = sorted(
+            (
+                point for point in self.points.values()
+                if point.module == "SOL" and point.unit == SOL_REFERENCE_UNIT
+            ),
+            key=lambda point: (point.key != _SOL_REFERENCE, point.address),
+        )
+        self.scan_plan = [[point] for point in solar_points]
+        self.scan_plan.extend(blocks(
+            point for point in self.points.values()
+            if not (point.module == "SOL" and point.unit == SOL_REFERENCE_UNIT)
+            and (point.key != _LEGACY_SOL_REFERENCE or point.key in self.found)
+        ))
+        self.scan_counts = list(accumulate((len(block) for block in self.scan_plan), initial=0))
         self.scan_scope = {
             "heating_circuits": self.installation.get(
                 CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO
@@ -104,22 +132,45 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                 if key in self.found and function in self.read_functions
             }
         if cache.get("scan_scope") == self.scan_scope:
-            self.scan_cursor = cache.get("scan_cursor", 0)
             self.scan_complete = cache.get("scan_complete", False)
+            if cache.get("scan_plan_version") == _SCAN_PLAN_VERSION:
+                self.scan_cursor = min(cache.get("scan_cursor", 0), len(self.scan_plan))
         elif "scan_scope" not in cache and "found" in cache:
             # Earlier versions did not distinguish checkpoints from the end of a scan.
             # Keep their known results and let the user request a fresh scan.
             self.scan_complete = True
             await self.store.async_save(self._discovery_cache())
+        if self.scan_complete:
+            self.scan_status = "complete"
+            self.scan_cursor = len(self.scan_plan)
 
     def _discovery_cache(self) -> dict:
         return {
             "found": sorted(self.found),
             "read_functions": self.preferred_functions.copy(),
             "scan_scope": self.scan_scope,
+            "scan_plan_version": _SCAN_PLAN_VERSION,
             "scan_cursor": self.scan_cursor,
             "scan_complete": self.scan_complete,
+            "solar_alternate_keys": sorted(self.solar_alternate_keys),
         }
+
+    def async_add_scan_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Subscribe to scan progress independently of sensor polling."""
+        self.scan_listeners.add(listener)
+        return lambda: self.scan_listeners.discard(listener)
+
+    def _notify_scan_listeners(self) -> None:
+        for listener in tuple(self.scan_listeners):
+            listener()
+
+    @property
+    def scan_total(self) -> int:
+        return self.scan_counts[-1]
+
+    @property
+    def scan_checked(self) -> int:
+        return self.scan_counts[self.scan_cursor]
 
     def async_start_scan(self, *, force: bool = False) -> None:
         """Start or resume discovery, with at most one scan per gateway."""
@@ -161,13 +212,36 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             await asyncio.sleep(0.1 * count)
 
     async def _read_block(self, points: list[Datapoint]) -> dict[str, int | float | str]:
-        """Read a block, retrying missing datapoints with the other function in auto mode."""
+        """Read SOL 80 on its documented unit and, when confirmed, via unit 65."""
+        if points[0].module != "SOL" or points[0].unit != SOL_REFERENCE_UNIT:
+            return await self._read_at_unit(points)
+
+        alternate = [point for point in points if point.key in self.solar_alternate_keys]
+        readings = await self._read_at_unit(alternate, SOL_ALTERNATE_UNIT)
+        direct = await self._read_at_unit([point for point in points if point.key not in readings])
+        self.solar_alternate_keys.difference_update(direct)
+        readings.update(direct)
+
+        # A known response for the same catalog register proves the alternate route
+        # on this gateway. Never apply the route to another catalog unit.
+        eligible = [
+            point for point in points if point.key not in readings and point not in alternate
+            and (_SOL_REFERENCE in self.solar_alternate_keys or point.key == _SOL_REFERENCE)
+        ]
+        fallback = await self._read_at_unit(eligible, SOL_ALTERNATE_UNIT)
+        self.solar_alternate_keys.update(fallback)
+        return {**readings, **fallback}
+
+    async def _read_at_unit(
+        self, points: list[Datapoint], wire_unit: int | None = None
+    ) -> dict[str, int | float | str]:
+        """Read each point with its working function, retrying missing values in Auto mode."""
         readings = {}
         for order, group in groupby(points, key=lambda point: self._read_order(point.key)):
             pending = list(group)
             for function in order:
                 for block in blocks(pending):
-                    values = await self._read_block_with_function(function, block)
+                    values = await self._read_block_with_function(function, block, wire_unit)
                     if self.read_mode == READ_AUTO:
                         self.preferred_functions.update(dict.fromkeys(values, function))
                     readings.update(values)
@@ -177,13 +251,15 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         return readings
 
     async def _read_block_with_function(
-        self, function: str, points: list[Datapoint]
+        self, function: str, points: list[Datapoint], wire_unit: int | None = None
     ) -> dict[str, int | float | str]:
         first, last = points[0], points[-1]
         count = last.address + last.words - first.address
         async with self.request_lock:
             await self._ensure_connection()
-            response = await self._read_words(function, first.address, count, first.wire_unit)
+            response = await self._read_words(
+                function, first.address, count, first.wire_unit if wire_unit is None else wire_unit
+            )
 
         registers = getattr(response, "registers", None)
         if registers is not None and len(registers) == count and not response.isError():
@@ -193,8 +269,8 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             }
         if len(points) > 1 and getattr(response, "exception_code", None) in (2, 3):
             middle = len(points) // 2
-            left = await self._read_block_with_function(function, points[:middle])
-            right = await self._read_block_with_function(function, points[middle:])
+            left = await self._read_block_with_function(function, points[:middle], wire_unit)
+            right = await self._read_block_with_function(function, points[middle:], wire_unit)
             return {**left, **right}
         return {}
 
@@ -211,10 +287,11 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         async with self.request_lock:
             if key not in self.found or key not in (self.data or {}):
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_unavailable")
+            wire_unit = SOL_ALTERNATE_UNIT if key in self.solar_alternate_keys else point.wire_unit
             try:
                 await self._ensure_connection()
                 response = await self.client.write_register(
-                    point.address, word, **{self.unit_parameter: point.wire_unit}
+                    point.address, word, **{self.unit_parameter: wire_unit}
                 )
             except (UpdateFailed, ModbusException, OSError) as err:
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="write_failed") from err
@@ -227,7 +304,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             actual = None
             try:
                 for function in self._read_order(key):
-                    response = await self._read_words(function, point.address, 1, point.wire_unit)
+                    response = await self._read_words(function, point.address, 1, wire_unit)
                     registers = getattr(response, "registers", None)
                     if registers is not None and len(registers) == 1 and not response.isError():
                         actual = point.decode(registers)
@@ -260,16 +337,23 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
     async def async_discover(self) -> None:
         """Probe the catalog in the background without blocking integration setup."""
         _LOGGER.info("Starting Hoval discovery with %s catalog entries", len(self.points))
+        self.scan_status = "scanning"
+        self._notify_scan_listeners()
         await self.store.async_save(self._discovery_cache())
-        for index, block in enumerate(blocks(self.points.values()), start=1):
+        for index, block in enumerate(self.scan_plan, start=1):
             if index <= self.scan_cursor:
                 continue
+            if self.scan_unit != block[0].unit:
+                self.scan_unit = block[0].unit
+                self._notify_scan_listeners()
             while True:
                 try:
                     sequence = self.write_sequence
                     values = await self._read_block(block)
                     break
                 except (UpdateFailed, ModbusException, OSError):
+                    self.scan_status = "waiting_for_gateway"
+                    self._notify_scan_listeners()
                     await asyncio.sleep(30)
             if values:
                 self.found.update(values)
@@ -278,10 +362,15 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                 self.data = snapshot
                 self.async_update_listeners()
             self.scan_cursor = index
+            self.scan_status = "scanning"
+            self._notify_scan_listeners()
             if index % 100 == 0:
                 await self.store.async_save(self._discovery_cache())
         self.scan_complete = True
+        self.scan_status = "complete"
+        self.scan_unit = None
         await self.store.async_save(self._discovery_cache())
+        self._notify_scan_listeners()
         _LOGGER.info("Hoval discovery finished with %s responding data points", len(self.found))
 
     async def _async_update_data(self) -> dict[str, int | float | str]:
