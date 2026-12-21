@@ -8,49 +8,38 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import BooleanSelector, SelectSelector
+from homeassistant.helpers.selector import SelectSelector
 from openpyxl.utils.exceptions import InvalidFileException
 
 from .catalog import installation_modules, load_catalog
 from .const import (
     CATALOG_FILENAME,
+    COMPONENT_COUNTS,
     CONF_EXTRA_MODULES,
-    CONF_HEATING_CIRCUITS,
     CONF_REGISTER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_SOLAR,
     CONF_UNIT_IDS,
+    COUNT_AUTO,
     DOMAIN,
     EXTRA_MODULES,
-    HEATING_CIRCUITS_AUTO,
     READ_AUTO,
     READ_HOLDING_ONLY,
     READ_INPUT,
 )
 
 _UNIT_ID_FIELDS = {
-    module: f"unit_ids_{module.lower()}" for module in ("WEZ", "SOL", *EXTRA_MODULES)
+    module: f"unit_ids_{module.lower()}" for module in ("WEZ", *EXTRA_MODULES)
 }
 
 
 def installation_fields(settings: dict, *, existing: bool) -> dict:
-    """Build the same installation selectors for setup and later changes."""
+    """Offer the same module selection in setup and reconfiguration."""
+    modules = installation_modules(settings) if existing or settings else {"WEZ", "HKW"}
     return {
         vol.Required(
-            CONF_HEATING_CIRCUITS,
-            default=settings.get(CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO),
-        ): SelectSelector({
-            "translation_key": CONF_HEATING_CIRCUITS,
-            "mode": "dropdown",
-            "options": [
-                {"value": HEATING_CIRCUITS_AUTO, "label": "Automatic"},
-                *[{"value": str(count), "label": str(count)} for count in range(6)],
-            ],
-        }),
-        vol.Required(CONF_SOLAR, default=settings.get(CONF_SOLAR, existing)): BooleanSelector(),
-        vol.Required(
             CONF_EXTRA_MODULES,
-            default=settings.get(CONF_EXTRA_MODULES, list(EXTRA_MODULES) if existing else ["HKW"]),
+            default=[module for module in EXTRA_MODULES if module in modules],
         ): SelectSelector({
             "translation_key": CONF_EXTRA_MODULES,
             "multiple": True,
@@ -59,8 +48,8 @@ def installation_fields(settings: dict, *, existing: bool) -> dict:
     }
 
 
-async def async_unit_id_schema(hass, settings: dict) -> vol.Schema:
-    """Offer the addresses defined by the workbook for each selected module."""
+async def async_discovery_schema(hass, settings: dict) -> vol.Schema:
+    """Offer component counts and workbook addresses for the selected modules."""
     catalog = await hass.async_add_executor_job(
         load_catalog, Path(hass.config.path(CATALOG_FILENAME)), hass.config.language,
     )
@@ -70,7 +59,18 @@ async def async_unit_id_schema(hass, settings: dict) -> vol.Schema:
         if point.module in addresses:
             addresses[point.module].add(point.unit)
     configured = settings.get(CONF_UNIT_IDS, {})
-    return vol.Schema({
+    counts = {
+        vol.Required(key, default=settings.get(key, COUNT_AUTO)): SelectSelector({
+            "translation_key": "component_count",
+            "mode": "dropdown",
+            "options": [
+                {"value": COUNT_AUTO, "label": "Automatic"},
+                *[{"value": str(count), "label": str(count)} for count in range(maximum + 1)],
+            ],
+        })
+        for key, (_, _, maximum, supported) in COMPONENT_COUNTS.items() if modules & supported
+    }
+    unit_ids = {
         vol.Optional(
             field, default=[str(unit) for unit in configured.get(module, ()) if unit in addresses[module]],
         ): SelectSelector({
@@ -79,15 +79,18 @@ async def async_unit_id_schema(hass, settings: dict) -> vol.Schema:
             "options": [str(unit) for unit in sorted(addresses[module])],
         })
         for module, field in _UNIT_ID_FIELDS.items() if addresses.get(module)
-    })
+    }
+    return vol.Schema({**counts, **unit_ids})
 
 
-def selected_unit_ids(user_input: dict) -> dict[str, list[int]]:
-    """Convert the optional selections into a stable config-entry value."""
-    return {
+def discovery_settings(user_input: dict) -> dict:
+    """Save component counts and normalize the optional unit ID selections."""
+    unit_ids = {
         module: sorted({int(unit) for unit in user_input[field]})
         for module, field in _UNIT_ID_FIELDS.items() if user_input.get(field)
     }
+    counts = {key: user_input[key] for key in COMPONENT_COUNTS if key in user_input}
+    return {**counts, CONF_UNIT_IDS: unit_ids}
 
 
 class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -114,7 +117,7 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(f"{host}:{user_input[CONF_PORT]}")
                 self._abort_if_unique_id_configured()
                 try:
-                    self._unit_id_schema = await async_unit_id_schema(self.hass, user_input)
+                    self._discovery_schema = await async_discovery_schema(self.hass, user_input)
                 except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException):
                     errors["base"] = "unreadable_catalog"
                 else:
@@ -142,13 +145,13 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def async_step_unit_ids(self, user_input=None):
-        """Restrict discovery to selected addresses where the user knows them."""
+        """Restrict discovery to the installed components and known addresses."""
         if user_input is None:
-            return self.async_show_form(step_id="unit_ids", data_schema=self._unit_id_schema)
+            return self.async_show_form(step_id="unit_ids", data_schema=self._discovery_schema)
         host = self._gateway_settings[CONF_HOST]
         return self.async_create_entry(
             title=f"Hoval TopTronic E ({host})",
-            data={**self._gateway_settings, CONF_UNIT_IDS: selected_unit_ids(user_input)},
+            data={**self._gateway_settings, **discovery_settings(user_input)},
         )
 
 
@@ -159,9 +162,11 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         current = {**self.config_entry.data, **self.config_entry.options}
         errors = {}
         if user_input is not None:
+            # Shadow the old dedicated switch in existing config entry data.
+            user_input = {**user_input, CONF_SOLAR: "SOL" in user_input[CONF_EXTRA_MODULES]}
             current.update(user_input)
             try:
-                self._unit_id_schema = await async_unit_id_schema(self.hass, current)
+                self._discovery_schema = await async_discovery_schema(self.hass, current)
             except FileNotFoundError:
                 errors["base"] = "missing_catalog"
             except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException):
@@ -174,9 +179,9 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         )
 
     async def async_step_unit_ids(self, user_input=None):
-        """Save the same per-module address restrictions for an existing entry."""
+        """Save the component counts and addresses for an existing entry."""
         if user_input is None:
-            return self.async_show_form(step_id="unit_ids", data_schema=self._unit_id_schema)
+            return self.async_show_form(step_id="unit_ids", data_schema=self._discovery_schema)
         return self.async_create_entry(
-            title="", data={**self._installation, CONF_UNIT_IDS: selected_unit_ids(user_input)},
+            title="", data={**self._installation, **discovery_settings(user_input)},
         )

@@ -17,7 +17,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from pymodbus.client import AsyncModbusTcpClient
 from pymodbus.exceptions import ModbusException, ModbusIOException
 
-from .catalog import Datapoint, blocks, filter_catalog, load_catalog
+from .catalog import Datapoint, blocks, component_limits, filter_catalog, installation_modules, load_catalog
 from .const import (
     CATALOG_FILENAME,
     CONF_EXTRA_MODULES,
@@ -26,9 +26,8 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_SOLAR,
     CONF_UNIT_IDS,
+    COUNT_AUTO,
     DOMAIN,
-    EXTRA_MODULES,
-    HEATING_CIRCUITS_AUTO,
     READ_AUTO,
     READ_HOLDING,
     READ_HOLDING_ONLY,
@@ -42,6 +41,34 @@ _LOGGER = logging.getLogger(__name__)
 _SOL_REFERENCE = f"{SOL_REFERENCE_UNIT}:{SOL_REFERENCE_ADDRESS}"
 _LEGACY_SOL_REFERENCE = f"{SOL_ALTERNATE_UNIT}:{SOL_REFERENCE_ADDRESS}"
 _SCAN_PLAN_VERSION = 2
+
+
+def _scope_only_narrows_discovery(
+    previous: dict, current: dict, catalog: dict[str, Datapoint], points: dict[str, Datapoint]
+) -> bool:
+    """Keep a completed scan if every remaining register used the same route."""
+    modules = set(current["modules"])
+    if not modules <= set(previous.get("modules", ())):
+        return False
+    if current["solar"] and not previous.get("solar"):
+        return False
+    remaining = {"WEZ", *modules}
+    if current["solar"]:
+        remaining.add("SOL")
+    previous_units = previous.get(CONF_UNIT_IDS, {})
+    current_units = current.get(CONF_UNIT_IDS, {})
+    if any(previous.get(field) != current[field] for field in ("workbook_mtime", "workbook_size", "read_mode")):
+        return False
+    if any(previous_units.get(module) != current_units.get(module) for module in remaining):
+        return False
+    previous_points = filter_catalog(catalog, {
+        CONF_EXTRA_MODULES: previous.get("modules", ()),
+        CONF_SOLAR: previous.get("solar", False),
+        CONF_HEATING_CIRCUITS: previous.get("heating_circuits", COUNT_AUTO),
+        CONF_UNIT_IDS: previous_units,
+        **previous.get("component_counts", {}),
+    })
+    return points.keys() <= previous_points.keys()
 
 
 class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
@@ -88,7 +115,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.write_sequence = 0
         self.last_writes: dict[str, tuple[int, int | float | str | None]] = {}
 
-    async def async_load_catalog(self) -> None:
+    async def async_load_catalog(self, registered: set[str] | None = None) -> None:
         """Load the catalog in a worker and restore previously responding points."""
         path = Path(self.hass.config.path(CATALOG_FILENAME))
         try:
@@ -100,7 +127,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             raise UpdateFailed(f"Cannot load {CATALOG_FILENAME}: {err}") from err
         self.points = filter_catalog(catalog, self.installation)
         cache = await self.store.async_load() or {}
-        self.found = self.points.keys() & set(cache.get("found", []))
+        self.found = self.points.keys() & (set(cache.get("found", [])) | (registered or set()))
         unit_ids = self.installation.get(CONF_UNIT_IDS, {})
         if not unit_ids.get("SOL"):
             self.solar_alternate_keys = self.found & set(cache.get("solar_alternate_keys", []))
@@ -122,16 +149,21 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             and (point.key != _LEGACY_SOL_REFERENCE or point.key in self.found)
         ))
         self.scan_counts = list(accumulate((len(block) for block in self.scan_plan), initial=0))
+        modules = installation_modules(self.installation)
+        limits = component_limits(self.installation, modules)
         self.scan_scope = {
-            "heating_circuits": self.installation.get(
-                CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO
-            ),
-            "solar": self.installation.get(CONF_SOLAR, True),
-            "modules": sorted(self.installation.get(CONF_EXTRA_MODULES, EXTRA_MODULES)),
+            "heating_circuits": self.installation.get(CONF_HEATING_CIRCUITS, COUNT_AUTO),
+            "solar": "SOL" in modules,
+            "modules": sorted(modules - {"WEZ", "SOL"}),
             "workbook_mtime": workbook.st_mtime_ns,
             "workbook_size": workbook.st_size,
             "read_mode": self.read_mode,
         }
+        if limits.pop(CONF_HEATING_CIRCUITS, None) == 1:
+            # The WEZ diagnostic exclusion changes the plan for old one-circuit installations.
+            self.scan_scope["omit_wez_diagnostics"] = True
+        if limits:
+            self.scan_scope["component_counts"] = limits
         if unit_ids:
             self.scan_scope[CONF_UNIT_IDS] = unit_ids
         if self.read_mode == READ_AUTO:
@@ -140,10 +172,17 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                 for key, function in cache.get("read_functions", {}).items()
                 if key in self.found and function in self.read_functions
             }
-        if cache.get("scan_scope") == self.scan_scope:
+        previous_scope = cache.get("scan_scope")
+        if previous_scope == self.scan_scope:
             self.scan_complete = cache.get("scan_complete", False)
             if cache.get("scan_plan_version") == _SCAN_PLAN_VERSION:
                 self.scan_cursor = min(cache.get("scan_cursor", 0), len(self.scan_plan))
+        elif previous_scope and cache.get("scan_complete") and _scope_only_narrows_discovery(
+            previous_scope, self.scan_scope, catalog, self.points
+        ):
+            self.scan_complete = True
+            self.scan_cursor = len(self.scan_plan)
+            await self.store.async_save(self._discovery_cache())
         elif "scan_scope" not in cache and "found" in cache:
             # Earlier versions did not distinguish checkpoints from the end of a scan.
             # Keep their known results and let the user request a fresh scan.
@@ -192,6 +231,11 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             self.scan_task = self.config_entry.async_create_background_task(
                 self.hass, self.async_discover(), "Hoval register discovery"
             )
+
+    async def async_refresh_before_scan(self) -> None:
+        """Restore live values for known entities before starting discovery traffic."""
+        await self.async_refresh()
+        self.async_start_scan()
 
     def _read_order(self, key: str) -> tuple[str, ...]:
         if self.read_mode == READ_INPUT:
@@ -404,8 +448,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         try:
             for block in blocks(self.points[key] for key in known):
                 readings.update(await self._read_block(block))
-        except (OSError, ModbusException) as err:
-            raise UpdateFailed(f"Hoval Modbus TCP connection failed: {err}") from err
+        except (UpdateFailed, OSError, ModbusException) as err:
+            if not readings:
+                raise UpdateFailed(f"Hoval Modbus TCP connection failed: {err}") from err
+            _LOGGER.debug("Hoval polling stopped after reading %s datapoints: %s", len(readings), err)
         readings.update({key: value for key, value in (self.data or {}).items() if key not in known})
         self._keep_concurrent_writes(readings, sequence)
         return readings

@@ -2,9 +2,14 @@
   "config": {
     "step": {
       "unit_ids": {
-        "title": "Known unit IDs",
-        "description": "Select the known unit IDs for each module group. Leave a group empty to search all of its unit IDs in the workbook.",
+        "title": "Components and unit IDs",
+        "description": "Set the installed component counts. Leave a unit ID field empty to search all candidate addresses for that group.",
         "data": {
+          "heating_circuits": "Number of heating circuits",
+          "solar_collectors": "Number of solar collectors",
+          "solar_storage": "Number of solar storage tanks",
+          "hot_water_circuits": "Number of hot water circuits",
+          "mbus_meters": "Number of M-Bus meters",
           "unit_ids_wez": "Unit IDs (WEZ)",
           "unit_ids_sol": "Unit IDs (SOL)",
           "unit_ids_hkw": "Unit IDs (HKW)",
@@ -14,6 +19,13 @@
           "unit_ids_glt": "Unit IDs (GLT)",
           "unit_ids_hv": "Unit IDs (HV)",
           "unit_ids_gw": "Unit IDs (GW)"
+        },
+        "data_description": {
+          "heating_circuits": "Automatic checks all heating circuits. Selecting one circuit also skips the WEZ error and information datapoints.",
+          "solar_collectors": "Automatic checks all collectors. Selecting one collector also skips the SOL error and information datapoints.",
+          "solar_storage": "Limit the solar storage tanks checked on each selected SOL unit.",
+          "hot_water_circuits": "Limit the hot water circuits checked on each WEZ, HKW or FW unit.",
+          "mbus_meters": "Limit the M-Bus meters checked on each FW or MWA unit."
         }
       },
       "user": {
@@ -23,14 +35,10 @@
           "port": "TCP port",
           "register_type": "Read function",
           "scan_interval": "Polling interval (seconds)",
-          "heating_circuits": "Number of heating circuits",
-          "solar": "Solar thermal (SOL)",
           "extra_modules": "Additional TopTronic E modules"
         },
         "data_description": {
           "register_type": "Auto tries FC03 first. If a data point returns no valid value, the integration tries FC04.",
-          "heating_circuits": "Automatic checks all heating circuits. A fixed count checks only the circuits from 1 through that count.",
-          "solar": "Enable if a Hoval solar module is installed.",
           "extra_modules": "The heat generator (WEZ) is always included. Select any other modules installed on your system."
         }
       }
@@ -95,9 +103,14 @@
     },
     "step": {
       "unit_ids": {
-        "title": "Known unit IDs",
-        "description": "Select the known unit IDs for each module group. Leave a group empty to search all of its unit IDs in the workbook.",
+        "title": "Components and unit IDs",
+        "description": "Set the installed component counts. Leave a unit ID field empty to search all candidate addresses for that group.",
         "data": {
+          "heating_circuits": "Number of heating circuits",
+          "solar_collectors": "Number of solar collectors",
+          "solar_storage": "Number of solar storage tanks",
+          "hot_water_circuits": "Number of hot water circuits",
+          "mbus_meters": "Number of M-Bus meters",
           "unit_ids_wez": "Unit IDs (WEZ)",
           "unit_ids_sol": "Unit IDs (SOL)",
           "unit_ids_hkw": "Unit IDs (HKW)",
@@ -107,39 +120,35 @@
           "unit_ids_glt": "Unit IDs (GLT)",
           "unit_ids_hv": "Unit IDs (HV)",
           "unit_ids_gw": "Unit IDs (GW)"
+        },
+        "data_description": {
+          "heating_circuits": "Automatic checks all heating circuits. Selecting one circuit also skips the WEZ error and information datapoints.",
+          "solar_collectors": "Automatic checks all collectors. Selecting one collector also skips the SOL error and information datapoints.",
+          "solar_storage": "Limit the solar storage tanks checked on each selected SOL unit.",
+          "hot_water_circuits": "Limit the hot water circuits checked on each WEZ, HKW or FW unit.",
+          "mbus_meters": "Limit the M-Bus meters checked on each FW or MWA unit."
         }
       },
       "init": {
         "data": {
-          "heating_circuits": "Number of heating circuits",
-          "solar": "Solar thermal (SOL)",
           "extra_modules": "Additional TopTronic E modules"
         },
         "title": "Hoval installation",
         "data_description": {
-          "heating_circuits": "Automatic checks all heating circuits. A fixed count checks only the circuits from 1 through that count.",
-          "solar": "Enable if a Hoval solar module is installed.",
           "extra_modules": "The heat generator (WEZ) is always included. Select any other modules installed on your system."
         }
       }
     }
   },
   "selector": {
-    "heating_circuits": {
+    "component_count": {
       "options": {
-    "error": {
-      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
-      "unreadable_catalog": "The Hoval register workbook could not be read."
-    },
         "auto": "Automatic"
       }
     },
     "extra_modules": {
       "options": {
-    "error": {
-      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
-      "unreadable_catalog": "The Hoval register workbook could not be read."
-    },
+        "SOL": "Solar thermal (SOL)",
         "HKW": "Heating circuit and hot water (HKW)",
         "PS": "Buffer storage (PS)",
         "FW": "Fresh water (FW)",

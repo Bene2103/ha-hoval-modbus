@@ -2,9 +2,14 @@
   "config": {
     "step": {
       "unit_ids": {
-        "title": "Bekannte Unit-IDs",
-        "description": "Wähle die bekannten Unit-IDs je Gerätegruppe. Lasse eine Gruppe leer, um alle ihre Unit-IDs aus der Excel-Tabelle zu durchsuchen.",
+        "title": "Anlagenumfang und Unit-IDs",
+        "description": "Wähle die Anzahl der vorhandenen Komponenten. Lasse ein Unit-ID-Feld leer, um alle infrage kommenden Adressen der Gerätegruppe zu prüfen.",
         "data": {
+          "heating_circuits": "Anzahl Heizkreise",
+          "solar_collectors": "Anzahl Solarkollektoren",
+          "solar_storage": "Anzahl Solarspeicher",
+          "hot_water_circuits": "Anzahl Warmwasserkreise",
+          "mbus_meters": "Anzahl M-Bus-Zähler",
           "unit_ids_wez": "Unit-IDs (WEZ)",
           "unit_ids_sol": "Unit-IDs (SOL)",
           "unit_ids_hkw": "Unit-IDs (HKW)",
@@ -14,6 +19,13 @@
           "unit_ids_glt": "Unit-IDs (GLT)",
           "unit_ids_hv": "Unit-IDs (HV)",
           "unit_ids_gw": "Unit-IDs (GW)"
+        },
+        "data_description": {
+          "heating_circuits": "Automatisch prüft alle Heizkreise. Bei genau einem Heizkreis entfallen außerdem die Fehler- und Info-Datenpunkte des WEZ.",
+          "solar_collectors": "Automatisch prüft alle Kollektoren. Bei genau einem Kollektor entfallen außerdem die Fehler- und Info-Datenpunkte des SOL.",
+          "solar_storage": "Begrenzt die geprüften Solarspeicher je ausgewähltem SOL-Modul.",
+          "hot_water_circuits": "Begrenzt die geprüften Warmwasserkreise je WEZ-, HKW- oder FW-Modul.",
+          "mbus_meters": "Begrenzt die geprüften M-Bus-Zähler je FW- oder MWA-Modul."
         }
       },
       "user": {
@@ -23,14 +35,10 @@
           "port": "TCP-Port",
           "register_type": "Lesefunktion",
           "scan_interval": "Abfrageintervall (Sekunden)",
-          "heating_circuits": "Anzahl Heizkreise",
-          "solar": "Solarthermie (SOL)",
           "extra_modules": "Weitere TopTronic E-Module"
         },
         "data_description": {
           "register_type": "Auto versucht zuerst FC03. Liefert ein Datenpunkt dabei keinen gültigen Wert, versucht die Integration FC04.",
-          "heating_circuits": "Automatisch prüft alle Heizkreise. Eine feste Anzahl prüft nur die Heizkreise ab Nummer 1 bis zu dieser Anzahl.",
-          "solar": "Aktivieren, wenn ein Hoval-Solarmodul vorhanden ist.",
           "extra_modules": "Der Wärmeerzeuger (WEZ) ist immer enthalten. Wähle hier die weiteren Module deiner Anlage."
         }
       }
@@ -95,9 +103,14 @@
     },
     "step": {
       "unit_ids": {
-        "title": "Bekannte Unit-IDs",
-        "description": "Wähle die bekannten Unit-IDs je Gerätegruppe. Lasse eine Gruppe leer, um alle ihre Unit-IDs aus der Excel-Tabelle zu durchsuchen.",
+        "title": "Anlagenumfang und Unit-IDs",
+        "description": "Wähle die Anzahl der vorhandenen Komponenten. Lasse ein Unit-ID-Feld leer, um alle infrage kommenden Adressen der Gerätegruppe zu prüfen.",
         "data": {
+          "heating_circuits": "Anzahl Heizkreise",
+          "solar_collectors": "Anzahl Solarkollektoren",
+          "solar_storage": "Anzahl Solarspeicher",
+          "hot_water_circuits": "Anzahl Warmwasserkreise",
+          "mbus_meters": "Anzahl M-Bus-Zähler",
           "unit_ids_wez": "Unit-IDs (WEZ)",
           "unit_ids_sol": "Unit-IDs (SOL)",
           "unit_ids_hkw": "Unit-IDs (HKW)",
@@ -107,39 +120,35 @@
           "unit_ids_glt": "Unit-IDs (GLT)",
           "unit_ids_hv": "Unit-IDs (HV)",
           "unit_ids_gw": "Unit-IDs (GW)"
+        },
+        "data_description": {
+          "heating_circuits": "Automatisch prüft alle Heizkreise. Bei genau einem Heizkreis entfallen außerdem die Fehler- und Info-Datenpunkte des WEZ.",
+          "solar_collectors": "Automatisch prüft alle Kollektoren. Bei genau einem Kollektor entfallen außerdem die Fehler- und Info-Datenpunkte des SOL.",
+          "solar_storage": "Begrenzt die geprüften Solarspeicher je ausgewähltem SOL-Modul.",
+          "hot_water_circuits": "Begrenzt die geprüften Warmwasserkreise je WEZ-, HKW- oder FW-Modul.",
+          "mbus_meters": "Begrenzt die geprüften M-Bus-Zähler je FW- oder MWA-Modul."
         }
       },
       "init": {
         "data": {
-          "heating_circuits": "Anzahl Heizkreise",
-          "solar": "Solarthermie (SOL)",
           "extra_modules": "Weitere TopTronic E-Module"
         },
         "title": "Hoval-Anlage",
         "data_description": {
-          "heating_circuits": "Automatisch prüft alle Heizkreise. Eine feste Anzahl prüft nur die Heizkreise ab Nummer 1 bis zu dieser Anzahl.",
-          "solar": "Aktivieren, wenn ein Hoval-Solarmodul vorhanden ist.",
           "extra_modules": "Der Wärmeerzeuger (WEZ) ist immer enthalten. Wähle hier die weiteren Module deiner Anlage."
         }
       }
     }
   },
   "selector": {
-    "heating_circuits": {
+    "component_count": {
       "options": {
-    "error": {
-      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
-      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
-    },
         "auto": "Automatisch"
       }
     },
     "extra_modules": {
       "options": {
-    "error": {
-      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
-      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
-    },
+        "SOL": "Solarthermie (SOL)",
         "HKW": "Heizkreis und Warmwasser (HKW)",
         "PS": "Pufferspeicher (PS)",
         "FW": "Frischwasser (FW)",

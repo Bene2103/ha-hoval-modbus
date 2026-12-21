@@ -10,13 +10,15 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from .const import (
+    COMPONENT_COUNTS,
     CONF_EXTRA_MODULES,
     CONF_HEATING_CIRCUITS,
     CONF_SOLAR,
+    CONF_SOLAR_COLLECTORS,
     CONF_UNIT_IDS,
+    COUNT_AUTO,
     DIRECT_UNIT_ID,
     EXTRA_MODULES,
-    HEATING_CIRCUITS_AUTO,
     MAX_BLOCK_WORDS,
     SOL_ALTERNATE_UNIT,
     SOL_REFERENCE_ADDRESS,
@@ -27,6 +29,13 @@ _TYPE_BITS = {"U8": 8, "S8": 8, "S16": 16, "U16": 16, "U32": 32, "S32": 32, "S64
 _REQUIRED = {"Register Address", "UnitId", "UnitName", "DatapointName", "TypeName", "Decimal"}
 _IDENTITY = ("FunctionGroup", "FunctionNumber", "DatapointId", "TypeName")
 _LOGGER = logging.getLogger(__name__)
+_COMPONENT_BY_GROUP = {
+    (module, group): (key, first, maximum)
+    for key, (group, first, maximum, modules) in COMPONENT_COUNTS.items()
+    for module in modules
+}
+_GENERAL_DIAGNOSTICS = {1099, *range(21120, 21128), *range(29042, 29047)}
+_DIAGNOSTIC_LIMIT_BY_MODULE = {"WEZ": CONF_HEATING_CIRCUITS, "SOL": CONF_SOLAR_COLLECTORS}
 _DASHBOARD_POINTS = {
     ("WEZ", 0, 0): "outdoor",
     ("WEZ", 2, 4): "hot_water",
@@ -269,28 +278,55 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
 def installation_modules(settings: dict) -> set[str]:
     """Return the module groups enabled for discovery."""
     modules = {"WEZ", *settings.get(CONF_EXTRA_MODULES, EXTRA_MODULES)}
-    if settings.get(CONF_SOLAR, True):
-        modules.add("SOL")
+    if CONF_SOLAR in settings:
+        if settings[CONF_SOLAR]:
+            modules.add("SOL")
+        else:
+            modules.discard("SOL")
     return modules
 
 
+def component_limits(settings: dict, modules: set[str]) -> dict[str, int]:
+    """Return the explicit counts for the selected module groups."""
+    return {
+        key: int(settings[key])
+        for key, (_, _, _, supported) in COMPONENT_COUNTS.items()
+        if modules & supported and settings.get(key, COUNT_AUTO) != COUNT_AUTO
+    }
+
+
+def _include_component(point: Datapoint, limits: dict[str, int]) -> bool:
+    component = _COMPONENT_BY_GROUP.get((point.module, point.function_group))
+    if component and point.function_number is not None:
+        key, first, maximum = component
+        if first <= point.function_number < first + maximum:
+            return point.function_number < first + limits.get(key, maximum)
+    return True
+
+
+def _include_diagnostics(point: Datapoint, limits: dict[str, int]) -> bool:
+    count_key = _DIAGNOSTIC_LIMIT_BY_MODULE.get(point.module)
+    if count_key is None or limits.get(count_key) != 1:
+        return True
+    if point.function_group == 0:
+        return point.point_id not in _GENERAL_DIAGNOSTICS
+    return (point.function_group, point.point_id) != (60, 27)
+
+
 def filter_catalog(points: dict[str, Datapoint], settings: dict) -> dict[str, Datapoint]:
-    """Keep points for enabled modules, selected unit IDs and heating circuits."""
+    """Keep points for the modules and components present in the installation."""
     unit_ids = settings.get(CONF_UNIT_IDS, {})
     has_profile = bool({CONF_EXTRA_MODULES, CONF_HEATING_CIRCUITS, CONF_SOLAR} & settings.keys())
-    if not has_profile and not unit_ids:
-        return points
     modules = installation_modules(settings) if has_profile else {point.module for point in points.values()}
-    maximum = settings.get(CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO)
-    circuit_limit = None if maximum == HEATING_CIRCUITS_AUTO else int(maximum)
+    limits = component_limits(settings, modules)
+    if not has_profile and not unit_ids and not limits:
+        return points
     return {
         key: point for key, point in points.items()
         if point.module in modules
         and (not unit_ids.get(point.module) or point.unit in unit_ids[point.module])
-        and (
-            circuit_limit is None or point.heating_circuit is None
-            or point.heating_circuit <= circuit_limit
-        )
+        and _include_component(point, limits)
+        and _include_diagnostics(point, limits)
     }
 
 
