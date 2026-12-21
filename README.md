@@ -4,6 +4,8 @@
 
 Home Assistant integration for a Hoval heat pump and connected TopTronic E modules. The integration uses a single Modbus TCP connection to the gateway and creates sensors as the listed data points return values.
 
+I maintain this integration as an independent hobby project. I am not affiliated with Hoval. I developed the project with the help of AI tools.
+
 ## Installation
 
 ### HACS
