@@ -1,14 +1,23 @@
 """Writable numeric Hoval datapoints."""
 
 from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.helpers import entity_registry as er
 
+from .const import DOMAIN
 from .entity import HovalEntity, add_discovered_entities
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    add_discovered_entities(
-        entry, async_add_entities, HovalNumber, lambda point: point.write_range is not None
-    )
+    registry = er.async_get(hass)
+
+    def accepts(point):
+        return point.write_range is not None and (
+            not point.switch_output
+            # Keep registered numeric controls usable by existing automations.
+            or registry.async_get_entity_id("number", DOMAIN, f"{entry.entry_id}_{point.key}") is not None
+        )
+
+    add_discovered_entities(entry, async_add_entities, HovalNumber, accepts)
 
 
 class HovalNumber(HovalEntity, NumberEntity):

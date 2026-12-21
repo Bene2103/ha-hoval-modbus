@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from itertools import groupby
 import logging
 from pathlib import Path
+import re
 
 from openpyxl import load_workbook
 
@@ -37,6 +38,9 @@ _COMPONENT_BY_GROUP = {
 _GENERAL_DIAGNOSTICS = {1099, *range(21120, 21128), *range(29042, 29047)}
 _DIAGNOSTIC_LIMIT_BY_MODULE = {"WEZ": CONF_HEATING_CIRCUITS, "SOL": CONF_SOLAR_COLLECTORS}
 _ROOM_POINTS_WITHOUT_LIMITS = {("WEZ", 1), ("HKW", 1), ("FW", 1001)}
+_OUTPUT_LABEL = re.compile(r"ausgang|\boutput\b|\bsortie\b|\buscita\b", re.IGNORECASE)
+_OUTPUT_OFF = re.compile(r"(?<!\w)(?<!\d[.,])0\s*=\s*(?:aus|off)\b", re.IGNORECASE)
+_OUTPUT_ON = re.compile(r"(?<!\w)(?<!\d[.,])1\s*=\s*(?:an|ein|on)\b", re.IGNORECASE)
 _HEATING_CURVE_POINTS = {
     3001: "warm_flow",
     3011: "warm_out",
@@ -110,6 +114,7 @@ class Datapoint:
     function_number: int | None = None
     point_id: int | None = None
     uses_datatype_write_limits: bool = False
+    switch_output: bool = False
 
     @property
     def key(self) -> str:
@@ -291,9 +296,18 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
                 minimum = -(-max(minimum, lowest) // step) * step
                 maximum = (min(maximum, highest) // step) * step
                 if minimum <= maximum:
+                    commentary = str(cell(row, "Commentary") or "")
+                    switch_output = (
+                        decimals == 0
+                        and (minimum, maximum, step) == (0, 1, 1)
+                        and bool(_OUTPUT_LABEL.search(f"{name} {commentary}"))
+                        and bool(_OUTPUT_OFF.search(commentary))
+                        and bool(_OUTPUT_ON.search(commentary))
+                    )
                     point = replace(
                         point, write_range=(minimum, maximum, step),
                         uses_datatype_write_limits=use_datatype_limits,
+                        switch_output=switch_output,
                     )
         points[point.key] = point
 
