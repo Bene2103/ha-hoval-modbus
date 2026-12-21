@@ -41,7 +41,27 @@ The integration's logo appears in Home Assistant 2026.3 and later.
 type: custom:hoval-dashboard-card
 ```
 
-The card shows the available temperatures, operating mode, and power readings from your Hoval installation. Heating-circuit flow temperatures appear per circuit. Select a gateway when there are several, or open a reading's Home Assistant entity by selecting its tile.
+The default layout is a hydraulic schematic with supply and return lines between the available sections. The **Compact** layout uses the equipment illustrations, and **Tiles** shows the readings without the schematic. The card adds the heat pump, storage, solar thermal and heating-circuit readings as the integration discovers them. Select a gateway when there are several, or select a reading to open its Home Assistant entity.
+
+Use the visual card editor to choose the layout, columns, colors, area order and visible readings. The optional 24-hour timeline uses the recorded history of the operating-mode entity. It appears when Home Assistant has history for that entity.
+
+You can also configure the card in YAML:
+
+```yaml
+type: custom:hoval-dashboard-card
+title: Heating overview
+layout: compact
+columns: auto
+colors: grouped
+order: [pump, storage, floor]
+hidden_groups: []
+hidden_metrics: [room, flow-2]
+history: true
+entities:
+  cop: sensor.heat_pump_cop
+```
+
+Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric identifiers such as `room` for all heating circuits or `flow-2` for a single circuit. The optional `entities` mapping replaces detected readings or adds a metric from another Home Assistant entity. If your browser still shows the previous card after an update, reload it. If needed, append `?v=0.2.5` to the dashboard resource URL once.
 
 ## Discovery and register access
 

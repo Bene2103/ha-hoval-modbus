@@ -31,13 +31,28 @@ _DASHBOARD_POINTS = {
     ("WEZ", 0, 0): "outdoor",
     ("WEZ", 2, 4): "hot_water",
     ("HKW", 2, 4): "hot_water",
+    ("WEZ", 2, 1004): "hot_water_target",
+    ("HKW", 2, 1004): "hot_water_target",
+    ("WEZ", 1, 1): "room",
+    ("HKW", 1, 1): "room",
+    ("FW", 1, 1): "room",
     ("WEZ", 1, 2): "flow",
     ("HKW", 1, 2): "flow",
     ("FW", 1, 2): "flow",
+    ("WEZ", 1, 3): "return",
+    ("HKW", 1, 3): "return",
+    ("FW", 1, 3): "return",
+    ("WEZ", 1, 1002): "flow_target",
+    ("HKW", 1, 1002): "flow_target",
+    ("FW", 1, 1002): "flow_target",
     ("WEZ", 60, 17): "generator",
     ("WEZ", 10, 1007): "target",
     ("WEZ", 10, 9075): "operation",
     ("WEZ", 10, 23002): "electric_power",
+    ("WEZ", 10, 20052): "modulation",
+    ("WEZ", 10, 8): "generator_return",
+    ("PS", 21, 15): "buffer",
+    ("PS", 21, 1015): "buffer_target",
     ("SOL", 22, 14): "collector",
     ("SOL", 22, 2030): "solar_power",
     ("SOL", 23, 16): "solar_storage",
@@ -99,7 +114,7 @@ class Datapoint:
     def dashboard_metric(self) -> str | None:
         if self.module == "WEZ" and self.function_group == 10 and self.function_number != 1:
             return None
-        if (self.module, self.function_group) in (("WEZ", 2), ("HKW", 2), ("SOL", 22), ("SOL", 23)):
+        if (self.module, self.function_group) in (("WEZ", 2), ("HKW", 2), ("PS", 21), ("SOL", 22), ("SOL", 23)):
             if self.function_number != 0:
                 return None
         return _DASHBOARD_POINTS.get((self.module, self.function_group, self.point_id))

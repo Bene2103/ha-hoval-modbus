@@ -20,6 +20,11 @@ async def async_setup(hass, config) -> bool:
             False,
         ),
         StaticPathConfig(
+            "/hoval_modbus/dashboard",
+            str(Path(__file__).with_name("dashboard")),
+            False,
+        ),
+        StaticPathConfig(
             "/hoval_modbus/icon.png",
             str(Path(__file__).with_name("brand") / "icon.png"),
             True,
