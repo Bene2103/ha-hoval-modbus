@@ -18,6 +18,12 @@ class HovalNumber(HovalEntity, NumberEntity):
 
     def __init__(self, coordinator, entry, key: str) -> None:
         super().__init__(coordinator, entry, key)
+        attributes = self._dashboard_attributes(entry) if self.point.heating_curve_metric else {}
+        attributes.pop("hoval_metric", None)
+        if self.point.uses_datatype_write_limits:
+            attributes["hoval_write_limits"] = "datatype"
+        if attributes:
+            self._attr_extra_state_attributes = attributes
         minimum, maximum, step = self.point.write_range
         scale = 10 ** self.point.decimals
         self._attr_native_min_value = minimum / scale

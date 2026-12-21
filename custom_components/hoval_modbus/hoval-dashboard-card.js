@@ -1,5 +1,7 @@
 import { drawPipes, equipment } from "./dashboard/equipment.js";
 
+import "./hoval-heating-curve-card.js";
+
 const cardType = "hoval-dashboard-card";
 const assets = new URL("./dashboard/", import.meta.url);
 const svgNS = "http://www.w3.org/2000/svg";

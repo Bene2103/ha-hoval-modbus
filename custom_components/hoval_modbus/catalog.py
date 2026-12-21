@@ -36,6 +36,16 @@ _COMPONENT_BY_GROUP = {
 }
 _GENERAL_DIAGNOSTICS = {1099, *range(21120, 21128), *range(29042, 29047)}
 _DIAGNOSTIC_LIMIT_BY_MODULE = {"WEZ": CONF_HEATING_CIRCUITS, "SOL": CONF_SOLAR_COLLECTORS}
+_ROOM_POINTS_WITHOUT_LIMITS = {("WEZ", 1), ("HKW", 1), ("FW", 1001)}
+_HEATING_CURVE_POINTS = {
+    3001: "warm_flow",
+    3011: "warm_out",
+    3012: "cold_out",
+    3013: "cold_flow",
+    3021: "limit",
+    2: "actual",
+    1002: "target",
+}
 _DASHBOARD_POINTS = {
     ("WEZ", 0, 0): "outdoor",
     ("WEZ", 2, 4): "hot_water",
@@ -99,6 +109,7 @@ class Datapoint:
     function_group: int | None = None
     function_number: int | None = None
     point_id: int | None = None
+    uses_datatype_write_limits: bool = False
 
     @property
     def key(self) -> str:
@@ -127,6 +138,17 @@ class Datapoint:
             if self.function_number != 0:
                 return None
         return _DASHBOARD_POINTS.get((self.module, self.function_group, self.point_id))
+
+    @property
+    def heating_curve_metric(self) -> str | None:
+        """Identify curve settings and temperature readings by Hoval datapoint IDs."""
+        if self.uom != "°C" or self.module not in ("WEZ", "HKW", "FW"):
+            return None
+        if self.function_group == 0 and self.function_number == 0 and self.point_id == 0:
+            return "outdoor"
+        if self.heating_circuit is not None:
+            return _HEATING_CURVE_POINTS.get(self.point_id)
+        return None
 
     def list_label(self, code: int) -> str:
         if code >= len(self.labels) or not self.labels[code]:
@@ -256,10 +278,23 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
                 signed = datatype.startswith("S")
                 lowest = -(1 << (bits - 1)) if signed else 0
                 highest = (1 << (bits - signed)) - 1
+                # The workbook leaves both bounds at zero for these writable room
+                # temperatures. Use the encoding limits until a real range is supplied.
+                use_datatype_limits = (
+                    minimum == maximum == 0
+                    and datatype == "S16" and decimals == 1 and unit_of_measurement == "°C"
+                    and point.heating_circuit is not None
+                    and (point.module, point.point_id) in _ROOM_POINTS_WITHOUT_LIMITS
+                )
+                if use_datatype_limits:
+                    minimum, maximum = lowest, highest
                 minimum = -(-max(minimum, lowest) // step) * step
                 maximum = (min(maximum, highest) // step) * step
                 if minimum <= maximum:
-                    point = replace(point, write_range=(minimum, maximum, step))
+                    point = replace(
+                        point, write_range=(minimum, maximum, step),
+                        uses_datatype_write_limits=use_datatype_limits,
+                    )
         points[point.key] = point
 
     # This additional pair was observed on a gateway with a SOL unit ID of 65.

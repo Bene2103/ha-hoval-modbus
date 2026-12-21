@@ -16,9 +16,14 @@ from .const import (
     CATALOG_FILENAME,
     COMPONENT_COUNTS,
     CONF_EXTRA_MODULES,
+    CONF_HEATING_CIRCUITS,
+    CONF_HOT_WATER_CIRCUITS,
+    CONF_MBUS_METERS,
     CONF_REGISTER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_SOLAR,
+    CONF_SOLAR_COLLECTORS,
+    CONF_SOLAR_STORAGE,
     CONF_UNIT_IDS,
     COUNT_AUTO,
     DOMAIN,
@@ -31,11 +36,19 @@ from .const import (
 _UNIT_ID_FIELDS = {
     module: f"unit_ids_{module.lower()}" for module in ("WEZ", *EXTRA_MODULES)
 }
+_COUNT_LABELS = {
+    CONF_HEATING_CIRCUITS: (("heating circuit", "heating circuits"), ("Heizkreis", "Heizkreise")),
+    CONF_SOLAR_COLLECTORS: (("solar collector", "solar collectors"), ("Solarkollektor", "Solarkollektoren")),
+    CONF_SOLAR_STORAGE: (("solar storage tank", "solar storage tanks"), ("Solarspeicher", "Solarspeicher")),
+    CONF_HOT_WATER_CIRCUITS: (("hot water circuit", "hot water circuits"), ("Warmwasserkreis", "Warmwasserkreise")),
+    CONF_MBUS_METERS: (("M-Bus meter", "M-Bus meters"), ("M-Bus-Zähler", "M-Bus-Zähler")),
+}
 
 
-def installation_fields(settings: dict, *, existing: bool) -> dict:
+def installation_fields(settings: dict, *, existing: bool, language: str) -> dict:
     """Offer the same module selection in setup and reconfiguration."""
     modules = installation_modules(settings) if existing or settings else {"WEZ", "HKW"}
+    solar_label = "Solarthermie (SOL)" if language.lower().startswith("de") else "Solar thermal (SOL)"
     return {
         vol.Required(
             CONF_EXTRA_MODULES,
@@ -43,15 +56,19 @@ def installation_fields(settings: dict, *, existing: bool) -> dict:
         ): SelectSelector({
             "translation_key": CONF_EXTRA_MODULES,
             "multiple": True,
-            "options": [{"value": module, "label": module} for module in EXTRA_MODULES],
+            "options": [
+                {"value": module, "label": solar_label if module == "SOL" else module}
+                for module in EXTRA_MODULES
+            ],
         }),
     }
 
 
 async def async_discovery_schema(hass, settings: dict) -> vol.Schema:
     """Offer component counts and workbook addresses for the selected modules."""
+    language = hass.config.language
     catalog = await hass.async_add_executor_job(
-        load_catalog, Path(hass.config.path(CATALOG_FILENAME)), hass.config.language,
+        load_catalog, Path(hass.config.path(CATALOG_FILENAME)), language,
     )
     modules = installation_modules(settings)
     addresses = {module: set() for module in modules}
@@ -59,17 +76,24 @@ async def async_discovery_schema(hass, settings: dict) -> vol.Schema:
         if point.module in addresses:
             addresses[point.module].add(point.unit)
     configured = settings.get(CONF_UNIT_IDS, {})
-    counts = {
-        vol.Required(key, default=settings.get(key, COUNT_AUTO)): SelectSelector({
+    german = language.lower().startswith("de")
+    counts = {}
+    for key, (_, _, maximum, supported) in COMPONENT_COUNTS.items():
+        if not modules & supported:
+            continue
+        english, deutsch = _COUNT_LABELS[key]
+        singular, plural = deutsch if german else english
+        counts[vol.Required(key, default=settings.get(key, COUNT_AUTO))] = SelectSelector({
             "translation_key": "component_count",
             "mode": "dropdown",
             "options": [
-                {"value": COUNT_AUTO, "label": "Automatic"},
-                *[{"value": str(count), "label": str(count)} for count in range(maximum + 1)],
+                {"value": COUNT_AUTO, "label": "Automatisch" if german else "Automatic"},
+                *[
+                    {"value": str(count), "label": f"{count} {singular if count == 1 else plural}"}
+                    for count in range(maximum + 1)
+                ],
             ],
         })
-        for key, (_, _, maximum, supported) in COMPONENT_COUNTS.items() if modules & supported
-    }
     unit_ids = {
         vol.Optional(
             field, default=[str(unit) for unit in configured.get(module, ()) if unit in addresses[module]],
@@ -140,7 +164,7 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_SCAN_INTERVAL, default=cfg.get(CONF_SCAN_INTERVAL, 30)): vol.All(
                 vol.Coerce(int), vol.Range(min=5, max=3600)
             ),
-            **installation_fields(cfg, existing=False),
+            **installation_fields(cfg, existing=False, language=self.hass.config.language),
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
@@ -175,7 +199,11 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
                 self._installation = {**self.config_entry.options, **user_input}
                 return await self.async_step_unit_ids()
         return self.async_show_form(
-            step_id="init", data_schema=vol.Schema(installation_fields(current, existing=True)), errors=errors,
+            step_id="init",
+            data_schema=vol.Schema(
+                installation_fields(current, existing=True, language=self.hass.config.language)
+            ),
+            errors=errors,
         )
 
     async def async_step_unit_ids(self, user_input=None):

@@ -40,6 +40,25 @@ class HovalEntity(CoordinatorEntity):
             via_device=(DOMAIN, entry.entry_id),
         )
 
+    def _dashboard_attributes(self, entry) -> dict:
+        """Expose metadata for the Hoval cards without changing entity identities."""
+        point = self.point
+        dashboard = point.dashboard_metric
+        curve = point.heating_curve_metric
+        if not dashboard and not curve:
+            return {}
+        attributes = {
+            "hoval_gateway_id": entry.entry_id,
+            "hoval_gateway_name": entry.title,
+            "hoval_unit": point.unit,
+            "hoval_circuit": point.heating_circuit,
+        }
+        if dashboard:
+            attributes["hoval_metric"] = dashboard
+        if curve:
+            attributes["hoval_curve_metric"] = curve
+        return attributes
+
     @property
     def available(self) -> bool:
         return super().available and self._key in (self.coordinator.data or {})

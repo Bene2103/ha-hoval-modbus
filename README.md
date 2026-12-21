@@ -63,7 +63,15 @@ entities:
   cop: sensor.heat_pump_cop
 ```
 
-Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric identifiers such as `room` for all heating circuits or `flow-2` for a single circuit. The optional `entities` mapping replaces detected readings or adds a metric from another Home Assistant entity. If your browser still shows the previous card after an update, reload it. If needed, append `?v=0.2.5` to the dashboard resource URL once.
+Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric identifiers such as `room` for all heating circuits or `flow-2` for a single circuit. The optional `entities` mapping replaces detected readings or adds a metric from another Home Assistant entity. If your browser still shows the previous card after an update, reload it. If needed, append `?v=0.2.7` to the dashboard resource URL once.
+
+### Heating curve card
+
+The same dashboard resource also registers **Hoval Heating Curve**. Add it as a separate card from the picker or use `type: custom:hoval-heating-curve-card` in YAML. If you only want this card, you can register `/hoval_modbus/hoval-heating-curve-card.js` as a JavaScript module instead.
+
+The card matches discovered Hoval entities by gateway, unit ID and heating circuit. It plots the design point and base point when both are available, alongside the outdoor temperature and actual flow temperature. The linear preview between the points is an estimate. The controller's reported flow target is shown separately.
+
+To override a match, open **Edit card**, choose the heating circuit, and select the entity for that field. Clear the selection to restore automatic assignment. The editor also offers a manual circuit when your gateway does not expose a compatible curve. The card writes changes through Home Assistant only when you select **Apply settings** and the bound entity exposes a writable numeric range.
 
 ## Discovery and register access
 
@@ -72,6 +80,8 @@ Discovery checks the addresses from the workbook on the configured gateway. It r
 After a restart or configuration reload, the integration refreshes previously discovered datapoints before starting discovery. An interrupted scan resumes from its last checkpoint when the configuration is unchanged. Removing module groups keeps a completed scan for the remaining modules. Changes to the workbook or to the addresses or circuits being checked can start a new scan. To scan the selected modules manually, open the gateway device under **Settings → Devices & services** and press **Scan all now**. The **Scan progress** sensor on the same device shows the percentage, the number of datapoints checked, and the current unit ID. Both entities can be added to a dashboard.
 
 Single-register datapoints marked **Writable** also get a **Number** or **Select** control once discovered. Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. The integration sends a Modbus function 06 write only in response to a control action and reads back the register to verify the result. Multiword datapoints continue to be monitored as sensors.
+
+For writable room temperatures with `0` in both limit columns, the integration uses the register's signed numeric range and keeps the workbook's decimal precision and step. This applies to WEZ and HKW **Room actual** values, including WEZ unit 1 register 1510, and FW **Room target** values. The `hoval_write_limits: datatype` entity attribute identifies this fallback. These are encoding limits. The controller can still reject a value.
 
 Hoval's workbook uses CAN module addresses. Addresses up to 255 are sent as the Modbus TCP unit ID. For higher CAN addresses, the integration probes the listed register using direct TCP unit ID 255. Support for that route depends on the gateway firmware.
 

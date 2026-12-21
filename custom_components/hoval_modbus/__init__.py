@@ -22,6 +22,11 @@ async def async_setup(hass, config) -> bool:
             False,
         ),
         StaticPathConfig(
+            "/hoval_modbus/hoval-heating-curve-card.js",
+            str(Path(__file__).with_name("hoval-heating-curve-card.js")),
+            False,
+        ),
+        StaticPathConfig(
             "/hoval_modbus/dashboard",
             str(Path(__file__).with_name("dashboard")),
             False,
