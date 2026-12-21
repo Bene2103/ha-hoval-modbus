@@ -25,6 +25,7 @@ from .const import (
     CONF_REGISTER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_SOLAR,
+    CONF_UNIT_IDS,
     DOMAIN,
     EXTRA_MODULES,
     HEATING_CIRCUITS_AUTO,
@@ -100,17 +101,23 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.points = filter_catalog(catalog, self.installation)
         cache = await self.store.async_load() or {}
         self.found = self.points.keys() & set(cache.get("found", []))
-        self.solar_alternate_keys = self.found & set(cache.get("solar_alternate_keys", []))
+        unit_ids = self.installation.get(CONF_UNIT_IDS, {})
+        if not unit_ids.get("SOL"):
+            self.solar_alternate_keys = self.found & set(cache.get("solar_alternate_keys", []))
+        automatic = [point for point in self.points.values() if not unit_ids.get(point.module)]
         solar_points = sorted(
             (
-                point for point in self.points.values()
+                point for point in automatic
                 if point.module == "SOL" and point.unit == SOL_REFERENCE_UNIT
             ),
             key=lambda point: (point.key != _SOL_REFERENCE, point.address),
         )
-        self.scan_plan = [[point] for point in solar_points]
+        self.scan_plan = list(blocks(
+            point for point in self.points.values() if unit_ids.get(point.module)
+        ))
+        self.scan_plan.extend([point] for point in solar_points)
         self.scan_plan.extend(blocks(
-            point for point in self.points.values()
+            point for point in automatic
             if not (point.module == "SOL" and point.unit == SOL_REFERENCE_UNIT)
             and (point.key != _LEGACY_SOL_REFERENCE or point.key in self.found)
         ))
@@ -125,6 +132,8 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             "workbook_size": workbook.st_size,
             "read_mode": self.read_mode,
         }
+        if unit_ids:
+            self.scan_scope[CONF_UNIT_IDS] = unit_ids
         if self.read_mode == READ_AUTO:
             self.preferred_functions = {
                 key: function
@@ -217,7 +226,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
 
     async def _read_block(self, points: list[Datapoint]) -> dict[str, int | float | str]:
         """Read SOL 80 on its documented unit and, when confirmed, via unit 65."""
-        if points[0].module != "SOL" or points[0].unit != SOL_REFERENCE_UNIT:
+        if (
+            points[0].module != "SOL" or points[0].unit != SOL_REFERENCE_UNIT
+            or self.installation.get(CONF_UNIT_IDS, {}).get("SOL")
+        ):
             return await self._read_at_unit(points)
 
         alternate = [point for point in points if point.key in self.solar_alternate_keys]
@@ -361,10 +373,17 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                     await asyncio.sleep(30)
             if values:
                 self.found.update(values)
-                snapshot = {**(self.data or {}), **values}
+                if self.last_update_success:
+                    snapshot = {**(self.data or {}), **values}
+                else:
+                    snapshot = values.copy()
                 self._keep_concurrent_writes(snapshot, sequence)
-                self.data = snapshot
-                self.async_update_listeners()
+                if self.last_update_success:
+                    self.data = snapshot
+                    self.async_update_listeners()
+                else:
+                    # A successful scan read restores availability after a failed poll.
+                    self.async_set_updated_data(snapshot)
             self.scan_cursor = index
             self.scan_status = "scanning"
             self._notify_scan_listeners()

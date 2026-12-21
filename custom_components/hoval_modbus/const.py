@@ -7,6 +7,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_HEATING_CIRCUITS = "heating_circuits"
 CONF_SOLAR = "solar"
 CONF_EXTRA_MODULES = "extra_modules"
+CONF_UNIT_IDS = "unit_ids"
 HEATING_CIRCUITS_AUTO = "auto"
 EXTRA_MODULES = ("HKW", "PS", "FW", "MWA", "GLT", "HV", "GW")
 READ_AUTO = "auto"

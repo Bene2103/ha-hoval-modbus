@@ -1,6 +1,7 @@
 """Configure a Hoval TopTronic E Modbus TCP gateway."""
 
 from pathlib import Path
+from zipfile import BadZipFile
 
 import voluptuous as vol
 
@@ -8,7 +9,9 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.selector import BooleanSelector, SelectSelector
+from openpyxl.utils.exceptions import InvalidFileException
 
+from .catalog import installation_modules, load_catalog
 from .const import (
     CATALOG_FILENAME,
     CONF_EXTRA_MODULES,
@@ -16,6 +19,7 @@ from .const import (
     CONF_REGISTER_TYPE,
     CONF_SCAN_INTERVAL,
     CONF_SOLAR,
+    CONF_UNIT_IDS,
     DOMAIN,
     EXTRA_MODULES,
     HEATING_CIRCUITS_AUTO,
@@ -23,6 +27,10 @@ from .const import (
     READ_HOLDING_ONLY,
     READ_INPUT,
 )
+
+_UNIT_ID_FIELDS = {
+    module: f"unit_ids_{module.lower()}" for module in ("WEZ", "SOL", *EXTRA_MODULES)
+}
 
 
 def installation_fields(settings: dict, *, existing: bool) -> dict:
@@ -51,6 +59,37 @@ def installation_fields(settings: dict, *, existing: bool) -> dict:
     }
 
 
+async def async_unit_id_schema(hass, settings: dict) -> vol.Schema:
+    """Offer the addresses defined by the workbook for each selected module."""
+    catalog = await hass.async_add_executor_job(
+        load_catalog, Path(hass.config.path(CATALOG_FILENAME)), hass.config.language,
+    )
+    modules = installation_modules(settings)
+    addresses = {module: set() for module in modules}
+    for point in catalog.values():
+        if point.module in addresses:
+            addresses[point.module].add(point.unit)
+    configured = settings.get(CONF_UNIT_IDS, {})
+    return vol.Schema({
+        vol.Optional(
+            field, default=[str(unit) for unit in configured.get(module, ()) if unit in addresses[module]],
+        ): SelectSelector({
+            "mode": "dropdown",
+            "multiple": True,
+            "options": [str(unit) for unit in sorted(addresses[module])],
+        })
+        for module, field in _UNIT_ID_FIELDS.items() if addresses.get(module)
+    })
+
+
+def selected_unit_ids(user_input: dict) -> dict[str, list[int]]:
+    """Convert the optional selections into a stable config-entry value."""
+    return {
+        module: sorted({int(unit) for unit in user_input[field]})
+        for module, field in _UNIT_ID_FIELDS.items() if user_input.get(field)
+    }
+
+
 class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Create one entry for the gateway and discover its modules."""
 
@@ -72,13 +111,15 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not await self.hass.async_add_executor_job(catalog.is_file):
                 errors["base"] = "missing_catalog"
             if not errors:
-                port = user_input[CONF_PORT]
-                await self.async_set_unique_id(f"{host}:{port}")
+                await self.async_set_unique_id(f"{host}:{user_input[CONF_PORT]}")
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=f"Hoval TopTronic E ({host})",
-                    data={**user_input, CONF_HOST: host},
-                )
+                try:
+                    self._unit_id_schema = await async_unit_id_schema(self.hass, user_input)
+                except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException):
+                    errors["base"] = "unreadable_catalog"
+                else:
+                    self._gateway_settings = {**user_input, CONF_HOST: host}
+                    return await self.async_step_unit_ids()
 
         cfg = user_input or {}
         schema = vol.Schema({
@@ -100,16 +141,42 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
+    async def async_step_unit_ids(self, user_input=None):
+        """Restrict discovery to selected addresses where the user knows them."""
+        if user_input is None:
+            return self.async_show_form(step_id="unit_ids", data_schema=self._unit_id_schema)
+        host = self._gateway_settings[CONF_HOST]
+        return self.async_create_entry(
+            title=f"Hoval TopTronic E ({host})",
+            data={**self._gateway_settings, CONF_UNIT_IDS: selected_unit_ids(user_input)},
+        )
+
 
 class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
     """Change which modules are discovered without recreating the gateway entry."""
 
     async def async_step_init(self, user_input=None):
-        if user_input is not None:
-            return self.async_create_entry(
-                title="", data={**self.config_entry.options, **user_input}
-            )
         current = {**self.config_entry.data, **self.config_entry.options}
+        errors = {}
+        if user_input is not None:
+            current.update(user_input)
+            try:
+                self._unit_id_schema = await async_unit_id_schema(self.hass, current)
+            except FileNotFoundError:
+                errors["base"] = "missing_catalog"
+            except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException):
+                errors["base"] = "unreadable_catalog"
+            else:
+                self._installation = {**self.config_entry.options, **user_input}
+                return await self.async_step_unit_ids()
         return self.async_show_form(
-            step_id="init", data_schema=vol.Schema(installation_fields(current, existing=True)),
+            step_id="init", data_schema=vol.Schema(installation_fields(current, existing=True)), errors=errors,
+        )
+
+    async def async_step_unit_ids(self, user_input=None):
+        """Save the same per-module address restrictions for an existing entry."""
+        if user_input is None:
+            return self.async_show_form(step_id="unit_ids", data_schema=self._unit_id_schema)
+        return self.async_create_entry(
+            title="", data={**self._installation, CONF_UNIT_IDS: selected_unit_ids(user_input)},
         )

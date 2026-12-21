@@ -28,6 +28,8 @@ In **Auto**, the integration tries FC03 first and retries datapoints without a v
 
 Select the number of heating circuits, whether a solar module is installed, and which additional TopTronic E modules to discover. **Automatic** checks all heating circuits on the selected modules. A fixed number checks only circuits numbered up to that count. Use **Configure** on an existing gateway entry to change these settings without recreating the entry. Older entries continue to check all modules until you save an installation profile.
 
+On the next screen, select one or more known **Unit IDs** for each module group. For example, select **WEZ 1** and **SOL 80** if those are the addresses of your heat generator and solar module. Discovery checks the workbook registers on those units first. For each group left empty, it searches all candidate units in that group. Datapoints still need to return a value to become entities.
+
 The integration's logo appears in Home Assistant 2026.3 and later.
 
 ## Dashboard card
@@ -51,7 +53,7 @@ Single-register datapoints marked **Writable** also get a **Number** or **Select
 
 Hoval's workbook uses CAN module addresses. Addresses up to 255 are sent as the Modbus TCP unit ID. For higher CAN addresses, the integration probes the listed register using direct TCP unit ID 255. Support for that route depends on the gateway firmware.
 
-When solar is enabled, discovery checks the SOL profile for unit 80 early, using individual datapoint reads. If register 1291 fails on unit 80 and succeeds on unit 65, the integration also tries the other unit 80 registers via unit 65 when they fail on unit 80. Successful results are assigned to SOL (80). Existing SOL (65) entities keep their identities.
+When solar is enabled and no SOL unit IDs have been selected, discovery checks the SOL profile for unit 80 early, using individual datapoint reads. If register 1291 fails on unit 80 and succeeds on unit 65, the integration also tries the other unit 80 registers via unit 65 when they fail on unit 80. Successful results are assigned to SOL (80). To check unit 65 or 80 directly, select the corresponding SOL unit ID.
 
 The WEZ flow setpoint (Hoval datapoint 1007, function group 10, function 1) is scaled in tenths of a degree when the workbook lists `Decimal = 0` for it. For example, unit 1 register 18724 reports a setpoint of 31.0 °C from a raw value of 310.
 

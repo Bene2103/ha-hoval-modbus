@@ -1,6 +1,21 @@
 {
   "config": {
     "step": {
+      "unit_ids": {
+        "title": "Known unit IDs",
+        "description": "Select the known unit IDs for each module group. Leave a group empty to search all of its unit IDs in the workbook.",
+        "data": {
+          "unit_ids_wez": "Unit IDs (WEZ)",
+          "unit_ids_sol": "Unit IDs (SOL)",
+          "unit_ids_hkw": "Unit IDs (HKW)",
+          "unit_ids_ps": "Unit IDs (PS)",
+          "unit_ids_fw": "Unit IDs (FW)",
+          "unit_ids_mwa": "Unit IDs (MWA)",
+          "unit_ids_glt": "Unit IDs (GLT)",
+          "unit_ids_hv": "Unit IDs (HV)",
+          "unit_ids_gw": "Unit IDs (GW)"
+        }
+      },
       "user": {
         "title": "Hoval TopTronic E gateway",
         "data": {
@@ -22,7 +37,8 @@
     },
     "error": {
       "invalid_host": "Enter a hostname or IP address.",
-      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory."
+      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
+      "unreadable_catalog": "The Hoval register workbook could not be read."
     },
     "abort": {
       "already_configured": "This gateway is already configured."
@@ -73,7 +89,26 @@
     }
   },
   "options": {
+    "error": {
+      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
+      "unreadable_catalog": "The Hoval register workbook could not be read."
+    },
     "step": {
+      "unit_ids": {
+        "title": "Known unit IDs",
+        "description": "Select the known unit IDs for each module group. Leave a group empty to search all of its unit IDs in the workbook.",
+        "data": {
+          "unit_ids_wez": "Unit IDs (WEZ)",
+          "unit_ids_sol": "Unit IDs (SOL)",
+          "unit_ids_hkw": "Unit IDs (HKW)",
+          "unit_ids_ps": "Unit IDs (PS)",
+          "unit_ids_fw": "Unit IDs (FW)",
+          "unit_ids_mwa": "Unit IDs (MWA)",
+          "unit_ids_glt": "Unit IDs (GLT)",
+          "unit_ids_hv": "Unit IDs (HV)",
+          "unit_ids_gw": "Unit IDs (GW)"
+        }
+      },
       "init": {
         "data": {
           "heating_circuits": "Number of heating circuits",
@@ -92,11 +127,19 @@
   "selector": {
     "heating_circuits": {
       "options": {
+    "error": {
+      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
+      "unreadable_catalog": "The Hoval register workbook could not be read."
+    },
         "auto": "Automatic"
       }
     },
     "extra_modules": {
       "options": {
+    "error": {
+      "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
+      "unreadable_catalog": "The Hoval register workbook could not be read."
+    },
         "HKW": "Heating circuit and hot water (HKW)",
         "PS": "Buffer storage (PS)",
         "FW": "Fresh water (FW)",

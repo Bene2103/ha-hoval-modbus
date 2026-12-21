@@ -1,6 +1,21 @@
 {
   "config": {
     "step": {
+      "unit_ids": {
+        "title": "Bekannte Unit-IDs",
+        "description": "Wähle die bekannten Unit-IDs je Gerätegruppe. Lasse eine Gruppe leer, um alle ihre Unit-IDs aus der Excel-Tabelle zu durchsuchen.",
+        "data": {
+          "unit_ids_wez": "Unit-IDs (WEZ)",
+          "unit_ids_sol": "Unit-IDs (SOL)",
+          "unit_ids_hkw": "Unit-IDs (HKW)",
+          "unit_ids_ps": "Unit-IDs (PS)",
+          "unit_ids_fw": "Unit-IDs (FW)",
+          "unit_ids_mwa": "Unit-IDs (MWA)",
+          "unit_ids_glt": "Unit-IDs (GLT)",
+          "unit_ids_hv": "Unit-IDs (HV)",
+          "unit_ids_gw": "Unit-IDs (GW)"
+        }
+      },
       "user": {
         "title": "Hoval TopTronic E Gateway",
         "data": {
@@ -22,7 +37,8 @@
     },
     "error": {
       "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse ein.",
-      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab."
+      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
+      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
     },
     "abort": {
       "already_configured": "Dieses Gateway ist bereits eingerichtet."
@@ -73,7 +89,26 @@
     }
   },
   "options": {
+    "error": {
+      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
+      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
+    },
     "step": {
+      "unit_ids": {
+        "title": "Bekannte Unit-IDs",
+        "description": "Wähle die bekannten Unit-IDs je Gerätegruppe. Lasse eine Gruppe leer, um alle ihre Unit-IDs aus der Excel-Tabelle zu durchsuchen.",
+        "data": {
+          "unit_ids_wez": "Unit-IDs (WEZ)",
+          "unit_ids_sol": "Unit-IDs (SOL)",
+          "unit_ids_hkw": "Unit-IDs (HKW)",
+          "unit_ids_ps": "Unit-IDs (PS)",
+          "unit_ids_fw": "Unit-IDs (FW)",
+          "unit_ids_mwa": "Unit-IDs (MWA)",
+          "unit_ids_glt": "Unit-IDs (GLT)",
+          "unit_ids_hv": "Unit-IDs (HV)",
+          "unit_ids_gw": "Unit-IDs (GW)"
+        }
+      },
       "init": {
         "data": {
           "heating_circuits": "Anzahl Heizkreise",
@@ -92,11 +127,19 @@
   "selector": {
     "heating_circuits": {
       "options": {
+    "error": {
+      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
+      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
+    },
         "auto": "Automatisch"
       }
     },
     "extra_modules": {
       "options": {
+    "error": {
+      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
+      "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
+    },
         "HKW": "Heizkreis und Warmwasser (HKW)",
         "PS": "Pufferspeicher (PS)",
         "FW": "Frischwasser (FW)",

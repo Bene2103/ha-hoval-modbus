@@ -13,6 +13,7 @@ from .const import (
     CONF_EXTRA_MODULES,
     CONF_HEATING_CIRCUITS,
     CONF_SOLAR,
+    CONF_UNIT_IDS,
     DIRECT_UNIT_ID,
     EXTRA_MODULES,
     HEATING_CIRCUITS_AUTO,
@@ -250,18 +251,28 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
     return points
 
 
-def filter_catalog(points: dict[str, Datapoint], settings: dict) -> dict[str, Datapoint]:
-    """Keep the workbook points for components present in the installation."""
-    if not {CONF_EXTRA_MODULES, CONF_HEATING_CIRCUITS, CONF_SOLAR} & settings.keys():
-        return points
+def installation_modules(settings: dict) -> set[str]:
+    """Return the module groups enabled for discovery."""
     modules = {"WEZ", *settings.get(CONF_EXTRA_MODULES, EXTRA_MODULES)}
     if settings.get(CONF_SOLAR, True):
         modules.add("SOL")
+    return modules
+
+
+def filter_catalog(points: dict[str, Datapoint], settings: dict) -> dict[str, Datapoint]:
+    """Keep points for enabled modules, selected unit IDs and heating circuits."""
+    unit_ids = settings.get(CONF_UNIT_IDS, {})
+    has_profile = bool({CONF_EXTRA_MODULES, CONF_HEATING_CIRCUITS, CONF_SOLAR} & settings.keys())
+    if not has_profile and not unit_ids:
+        return points
+    modules = installation_modules(settings) if has_profile else {point.module for point in points.values()}
     maximum = settings.get(CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO)
     circuit_limit = None if maximum == HEATING_CIRCUITS_AUTO else int(maximum)
     return {
         key: point for key, point in points.items()
-        if point.module in modules and (
+        if point.module in modules
+        and (not unit_ids.get(point.module) or point.unit in unit_ids[point.module])
+        and (
             circuit_limit is None or point.heating_circuit is None
             or point.heating_circuit <= circuit_limit
         )
