@@ -7,6 +7,7 @@ const role = {
   warm_out: ["Base point · outdoor", "Fußpunkt · Außen"],
   warm_flow: ["Base point · flow", "Fußpunkt · Vorlauf"],
   limit: ["Heating limit", "Heizgrenze"],
+  slope: ["Slope · linear preview", "Steilheit · lineare Vorschau"],
 };
 
 const settings = ["cold_out", "cold_flow", "warm_out", "warm_flow", "limit"];
@@ -141,6 +142,11 @@ function complete(values) {
   return settings.slice(0,4).every(key => Number.isFinite(values[key])) && curveValid(values);
 }
 
+function curveSlope(points) {
+  if (!complete(points)) return undefined;
+  return (points.cold_flow - points.warm_flow) / (points.warm_out - points.cold_out);
+}
+
 function previewTarget(points, outdoor) {
   if (!complete(points) || !Number.isFinite(outdoor) || outdoor < points.cold_out || outdoor > points.warm_out ||
     (Number.isFinite(points.limit) && outdoor >= points.limit)) return undefined;
@@ -223,4 +229,4 @@ function drawPlot(plot, saved, draft, outdoor, actual, hass, format) {
 }
 
 
-export { role, settings, readouts, manual, l, node, numeric, domain, writable, temperature, detect, circuits, fixedValues, resolve, stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot };
+export { role, settings, readouts, manual, l, node, numeric, domain, writable, temperature, detect, circuits, fixedValues, resolve, stableOptions, supportedLimits, validRange, curveValid, complete, curveSlope, previewTarget, drawPlot };

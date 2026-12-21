@@ -1,6 +1,6 @@
 import {
   role, settings, readouts, l, node, numeric, domain, temperature, detect, circuits, fixedValues, resolve,
-  stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot,
+  stableOptions, supportedLimits, validRange, curveValid, complete, curveSlope, previewTarget, drawPlot,
 } from "./dashboard/heating-curve-model.js";
 import { applyAppearance, appearanceFields, appearanceStyles, curveColors, usesDarkTheme } from "./dashboard/appearance.js";
 
@@ -124,7 +124,7 @@ class HovalHeatingCurveCard extends HTMLElement {
 
   buildFields() {
     const metrics = this.shadowRoot.querySelector(".hk-measures");
-    for (const key of [...readouts,"estimate"]) {
+    for (const key of [...readouts,"estimate","slope"]) {
       const row = node("div"), title = node("span"), value = node("strong");
       row.append(title,value);
       metrics.append(row);
@@ -172,7 +172,8 @@ class HovalHeatingCurveCard extends HTMLElement {
   render() {
     const hass = this._hass;
     if (!this.config || !hass) return;
-    this.formatter = new Intl.NumberFormat(hass.locale?.language || hass.language, {maximumFractionDigits:1});
+    const language = hass.locale?.language || hass.language;
+    this.formatter = new Intl.NumberFormat(language, {maximumFractionDigits:1});
     this.style.colorScheme = hass.themes?.darkMode === undefined ? "light dark" : (hass.themes.darkMode ? "dark" : "light");
     this.heading.textContent = this.config.title || this.text("Heating curve","Heizkennlinie");
     this.picker.querySelector("span").textContent = this.text("Heating circuit","Heizkreis");
@@ -240,8 +241,11 @@ class HovalHeatingCurveCard extends HTMLElement {
     for (const [key,{title,value}] of this.measureNodes) {
       title.textContent = key === "estimate" ? this.text("Flow · linear preview","Vorlauf · lineare Vorschau") :
         this.text(...role[key]);
-      value.textContent = this.format(values[key]);
+      if (key !== "slope") value.textContent = this.format(values[key]);
     }
+    const slope = curveSlope(draft);
+    this.measureNodes.get("slope").value.textContent = Number.isFinite(slope)
+      ? new Intl.NumberFormat(language, {maximumFractionDigits:2}).format(slope) : "–";
     const labels = {
       saved:Object.keys(fixed).length ? this.text("Reference curve","Referenzkurve") :
         this.text("Controller settings","Reglereinstellung"),
