@@ -36,6 +36,11 @@ from .const import (
 _UNIT_ID_FIELDS = {
     module: f"unit_ids_{module.lower()}" for module in ("WEZ", *EXTRA_MODULES)
 }
+_MODULE_LABELS = {
+    "SOL": ("Solar thermal (SOL)", "Solarthermie (SOL)"),
+    "FW": ("District heating controller (FW)", "Fernwärmeregler (FW)"),
+    "MWA": ("Measuring module (MWA)", "Messmodul (MWA)"),
+}
 _COUNT_LABELS = {
     CONF_HEATING_CIRCUITS: (("heating circuit", "heating circuits"), ("Heizkreis", "Heizkreise")),
     CONF_SOLAR_COLLECTORS: (("solar collector", "solar collectors"), ("Solarkollektor", "Solarkollektoren")),
@@ -48,7 +53,7 @@ _COUNT_LABELS = {
 def installation_fields(settings: dict, *, existing: bool, language: str) -> dict:
     """Offer the same module selection in setup and reconfiguration."""
     modules = installation_modules(settings) if existing or settings else {"WEZ", "HKW"}
-    solar_label = "Solarthermie (SOL)" if language.lower().startswith("de") else "Solar thermal (SOL)"
+    german = language.lower().startswith("de")
     return {
         vol.Required(
             CONF_EXTRA_MODULES,
@@ -57,7 +62,7 @@ def installation_fields(settings: dict, *, existing: bool, language: str) -> dic
             "translation_key": CONF_EXTRA_MODULES,
             "multiple": True,
             "options": [
-                {"value": module, "label": solar_label if module == "SOL" else module}
+                {"value": module, "label": _MODULE_LABELS.get(module, (module, module))[german]}
                 for module in EXTRA_MODULES
             ],
         }),

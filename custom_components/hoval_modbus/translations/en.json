@@ -63,6 +63,8 @@
               "idle": "Ready",
               "scanning": "Scanning",
               "waiting_for_gateway": "Waiting for gateway",
+              "cancelling": "Cancelling",
+              "cancelled": "Cancelled",
               "complete": "Complete"
             }
           },
@@ -76,6 +78,9 @@
     "button": {
       "scan_all": {
         "name": "Scan all now"
+      },
+      "stop_scan": {
+        "name": "Cancel scan"
       }
     }
   },
@@ -151,8 +156,8 @@
         "SOL": "Solar thermal (SOL)",
         "HKW": "Heating circuit and hot water (HKW)",
         "PS": "Buffer storage (PS)",
-        "FW": "Fresh water (FW)",
-        "MWA": "MWA",
+        "FW": "District heating controller (FW)",
+        "MWA": "Measuring module (MWA)",
         "GLT": "Building management (GLT)",
         "HV": "Comfort ventilation (HV)",
         "GW": "Gateway (GW)"

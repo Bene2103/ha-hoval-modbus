@@ -87,6 +87,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.scan_cursor = 0
         self.scan_complete = False
         self.scan_task: asyncio.Task | None = None
+        self.scan_stop = asyncio.Event()
         self.scan_plan: list[list[Datapoint]] = []
         self.scan_counts = [0]
         self.scan_unit: int | None = None
@@ -175,6 +176,9 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         previous_scope = cache.get("scan_scope")
         if previous_scope == self.scan_scope:
             self.scan_complete = cache.get("scan_complete", False)
+            if not self.scan_complete and cache.get("scan_cancelled"):
+                self.scan_stop.set()
+                self.scan_status = "cancelled"
             if cache.get("scan_plan_version") == _SCAN_PLAN_VERSION:
                 self.scan_cursor = min(cache.get("scan_cursor", 0), len(self.scan_plan))
         elif previous_scope and cache.get("scan_complete") and _scope_only_narrows_discovery(
@@ -200,6 +204,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             "scan_plan_version": _SCAN_PLAN_VERSION,
             "scan_cursor": self.scan_cursor,
             "scan_complete": self.scan_complete,
+            "scan_cancelled": self.scan_stop.is_set(),
             "solar_alternate_keys": sorted(self.solar_alternate_keys),
         }
 
@@ -222,15 +227,37 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
 
     def async_start_scan(self, *, force: bool = False) -> None:
         """Start or resume discovery, with at most one scan per gateway."""
-        if self.scan_task is not None and not self.scan_task.done():
+        if self.scan_status == "cancelling" or (
+            self.scan_task is not None and not self.scan_task.done()
+        ):
             return
         if force:
             self.scan_cursor = 0
             self.scan_complete = False
-        if not self.scan_complete:
+            self.scan_stop.clear()
+        if not self.scan_complete and not self.scan_stop.is_set():
             self.scan_task = self.config_entry.async_create_background_task(
                 self.hass, self.async_discover(), "Hoval register discovery"
             )
+
+    async def async_stop_scan(self) -> None:
+        """Stop discovery and keep the last checked block and known entities."""
+        if self.scan_complete or self.scan_stop.is_set():
+            return
+        self.scan_stop.set()
+        self.scan_status = "cancelling"
+        self._notify_scan_listeners()
+        if self.scan_task is None or self.scan_task.done():
+            await self._async_finish_cancelled_scan()
+        else:
+            # Record the stop even if Home Assistant reloads during a pending read.
+            await self.store.async_save(self._discovery_cache())
+
+    async def _async_finish_cancelled_scan(self) -> None:
+        self.scan_unit = None
+        await self.store.async_save(self._discovery_cache())
+        self.scan_status = "cancelled"
+        self._notify_scan_listeners()
 
     async def async_refresh_before_scan(self) -> None:
         """Restore live values for known entities before starting discovery traffic."""
@@ -396,25 +423,36 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
 
     async def async_discover(self) -> None:
         """Probe the catalog in the background without blocking integration setup."""
+        if self.scan_stop.is_set():
+            await self._async_finish_cancelled_scan()
+            return
         _LOGGER.info("Starting Hoval discovery with %s catalog entries", len(self.points))
         self.scan_status = "scanning"
         self._notify_scan_listeners()
         await self.store.async_save(self._discovery_cache())
         for index, block in enumerate(self.scan_plan, start=1):
+            if self.scan_stop.is_set():
+                break
             if index <= self.scan_cursor:
                 continue
             if self.scan_unit != block[0].unit:
                 self.scan_unit = block[0].unit
                 self._notify_scan_listeners()
-            while True:
+            while not self.scan_stop.is_set():
                 try:
                     sequence = self.write_sequence
                     values = await self._read_block(block)
                     break
                 except (UpdateFailed, ModbusException, OSError):
-                    self.scan_status = "waiting_for_gateway"
-                    self._notify_scan_listeners()
-                    await asyncio.sleep(30)
+                    if not self.scan_stop.is_set():
+                        self.scan_status = "waiting_for_gateway"
+                        self._notify_scan_listeners()
+                        try:
+                            await asyncio.wait_for(self.scan_stop.wait(), timeout=30)
+                        except TimeoutError:
+                            pass
+            else:
+                break
             if values:
                 self.found.update(values)
                 if self.last_update_success:
@@ -429,10 +467,15 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                     # A successful scan read restores availability after a failed poll.
                     self.async_set_updated_data(snapshot)
             self.scan_cursor = index
+            if self.scan_stop.is_set():
+                break
             self.scan_status = "scanning"
             self._notify_scan_listeners()
             if index % 100 == 0:
                 await self.store.async_save(self._discovery_cache())
+        if self.scan_stop.is_set():
+            await self._async_finish_cancelled_scan()
+            return
         self.scan_complete = True
         self.scan_status = "complete"
         self.scan_unit = None

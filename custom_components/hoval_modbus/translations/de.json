@@ -63,6 +63,8 @@
               "idle": "Bereit",
               "scanning": "Scan läuft",
               "waiting_for_gateway": "Wartet auf das Gateway",
+              "cancelling": "Wird abgebrochen",
+              "cancelled": "Abgebrochen",
               "complete": "Abgeschlossen"
             }
           },
@@ -76,6 +78,9 @@
     "button": {
       "scan_all": {
         "name": "Jetzt alles scannen"
+      },
+      "stop_scan": {
+        "name": "Scan abbrechen"
       }
     }
   },
@@ -151,8 +156,8 @@
         "SOL": "Solarthermie (SOL)",
         "HKW": "Heizkreis und Warmwasser (HKW)",
         "PS": "Pufferspeicher (PS)",
-        "FW": "Frischwasser (FW)",
-        "MWA": "MWA",
+        "FW": "Fernwärmeregler (FW)",
+        "MWA": "Messmodul (MWA)",
         "GLT": "Gebäudeleittechnik (GLT)",
         "HV": "Wohnraumlüftung (HV)",
         "GW": "Gateway (GW)"
