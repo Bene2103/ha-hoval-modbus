@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hoval TopTronic E Gateway",
+        "data": {
+          "host": "Gateway-Hostname oder IP-Adresse",
+          "port": "TCP-Port",
+          "register_type": "Lesefunktion",
+          "scan_interval": "Abfrageintervall (Sekunden)"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Gib einen Hostnamen oder eine IP-Adresse ein.",
+      "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab."
+    },
+    "abort": {
+      "already_configured": "Dieses Gateway ist bereits eingerichtet."
+    }
+  }
+}

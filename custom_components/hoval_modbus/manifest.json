@@ -1,0 +1,17 @@
+{
+  "domain": "hoval_modbus",
+  "name": "Hoval TopTronic E Modbus",
+  "codeowners": [
+    "@Bene2103"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Bene2103/ha-hoval-modbus",
+  "issue_tracker": "https://github.com/Bene2103/ha-hoval-modbus/issues",
+  "iot_class": "local_polling",
+  "integration_type": "device",
+  "requirements": [
+    "pymodbus>=3.8,<4",
+    "openpyxl>=3.1,<4"
+  ],
+  "version": "0.1.0"
+}
