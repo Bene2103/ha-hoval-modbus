@@ -1,10 +1,11 @@
 :host {
     color-scheme: light dark;
-    --hk-bg:light-dark(#fff,#171e23); --hk-panel:light-dark(#f3f8fa,#1d282e);
-    --hk-ink:light-dark(#172a30,#f0f7f8); --hk-muted:light-dark(#485e66,#aebfc6);
+    --hk-bg:var(--hoval-color-background, light-dark(#fff,#171e23)); --hk-panel:light-dark(#f3f8fa,#1d282e);
+    --hk-ink:var(--hoval-color-text, light-dark(#172a30,#f0f7f8)); --hk-muted:var(--hoval-color-text, light-dark(#485e66,#aebfc6));
     --hk-line:light-dark(#d5dfe3,#36464e); --hk-grid:light-dark(#e2e9ec,#2b3a43);
-    --hk-accent:light-dark(#006a61,#6de1cb); --hk-on-accent:light-dark(#fff,#102822);
-    --hk-actual:light-dark(#a4530c,#ffad64); --hk-error:light-dark(#a22c33,#ff9da1);
+    --hk-saved:var(--hoval-color-saved, var(--hk-muted));
+    --hk-accent:var(--hoval-color-curve, light-dark(#006a61,#6de1cb)); --hk-on-accent:var(--hoval-color-on-curve, light-dark(#fff,#102822));
+    --hk-actual:var(--hoval-color-actual, light-dark(#a4530c,#ffad64)); --hk-error:light-dark(#a22c33,#ff9da1);
     display:block;
     font:14px/1.45 system-ui,sans-serif;
     color:var(--hk-ink);
@@ -13,6 +14,11 @@
   :is(h2,p,figure) { margin:0; }
   [hidden] { display:none !important; }
   .hk-card { display:block; container-type:inline-size; background:var(--hk-bg); border:1px solid var(--hk-line); border-radius:17px; overflow:hidden; }
+  :host([data-transparent-background]) .hk-card {
+    --ha-card-background:transparent; --ha-card-box-shadow:none; --hk-plot-region:transparent;
+    background:transparent; box-shadow:none; border-color:transparent;
+  }
+  :host([data-transparent-background]) .hk-card :is(.hk-measures div,fieldset) { background:transparent; }
   .hk-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 24px; padding:17px clamp(13px,3vw,23px) 13px; }
   h2 { font-size:clamp(21px,4vw,27px); line-height:1.2; margin-bottom:3px; }
   .hk-header p { color:var(--hk-muted); font-size:12px; }
@@ -29,7 +35,7 @@
   .hk-legend { display:flex; flex-wrap:wrap; gap:4px 16px; padding:5px 4px 13px; color:var(--hk-muted); font-size:12px; }
   .hk-legend > span { display:inline-flex; align-items:center; gap:5px; }
   .hk-key { display:inline-block; width:15px; border-top:2px solid; }
-  .hk-key-saved { border-top-style:dashed; }
+  .hk-key-saved { border-top-style:dashed; color:var(--hk-saved); }
   .hk-key-preview { color:var(--hk-accent); }
   .hk-key-live { width:7px; height:7px; border:0; border-radius:50%; background:var(--hk-actual); }
   .hk-form { border-top:1px solid var(--hk-line); padding:11px clamp(13px,3vw,23px) 15px; }

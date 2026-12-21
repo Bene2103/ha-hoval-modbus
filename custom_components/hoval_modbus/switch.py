@@ -12,6 +12,10 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 class HovalSwitch(HovalEntity, SwitchEntity):
     """Control an output using the workbook's off and on values."""
 
+    def __init__(self, coordinator, entry, key: str) -> None:
+        super().__init__(coordinator, entry, key)
+        self._attr_extra_state_attributes = self._dashboard_attributes(entry)
+
     @property
     def is_on(self) -> bool | None:
         value = self.reading

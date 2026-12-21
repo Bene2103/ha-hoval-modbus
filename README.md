@@ -2,7 +2,7 @@
 
 <img src="custom_components/hoval_modbus/brand/icon.png" alt="Hoval TopTronic E Modbus project logo" width="104">
 
-Home Assistant integration for a Hoval heat pump and connected TopTronic E modules. The integration uses a single Modbus TCP connection to the gateway and creates sensors as the listed data points return values.
+Home Assistant integration for a Hoval heat pump and connected TopTronic E modules. The integration uses a single Modbus TCP connection to the gateway and creates Home Assistant entities as the listed data points return values.
 
 I maintain this integration as an independent hobby project. I am not affiliated with Hoval. I developed the project with the help of AI tools.
 
@@ -75,6 +75,20 @@ The card matches discovered Hoval entities by gateway, unit ID and heating circu
 
 To override a match, open **Edit card**, choose the heating circuit, and select the entity for that field. Clear the selection to restore automatic assignment. The editor also offers a manual circuit when your gateway does not expose a compatible curve. The card writes changes through Home Assistant only when you select **Apply settings** and the bound entity exposes a writable numeric range.
 
+### Card colors and transparent backgrounds
+
+Both card editors have a **Colors and background** section. Choose individual colors or enable **Transparent background** to show the dashboard behind the card. **Default** restores the theme-aware color for a field. In YAML, use an optional `appearance` section with hex colors:
+
+```yaml
+type: custom:hoval-dashboard-card
+appearance:
+  transparent: true
+  supply: "#f28755"
+  return: "#50a9d8"
+```
+
+Both cards support `background` and `text`. The system overview also supports `pump`, `storage`, `floor`, `supply`, and `return`. The heating-curve card supports `saved`, `curve`, and `actual`.
+
 ## Discovery and register access
 
 Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
@@ -83,7 +97,9 @@ After a restart or configuration reload, the integration refreshes previously di
 
 Open the gateway device under **Settings → Devices & services** to use **Scan all now** or **Cancel scan**. Cancellation lets a register block already in progress finish and keeps the datapoints already found available for normal polling. A cancelled scan stays stopped across restarts with the same configuration. **Scan all now** starts again from the beginning. The **Scan progress** sensor shows the percentage, number of datapoints checked, current unit ID, and cancellation status. The buttons and sensor can be added to a dashboard.
 
-Single-register datapoints marked **Writable** also get a **Number**, **Select**, or **Switch** control once discovered. Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. The integration sends a Modbus function 06 write only in response to a control action and reads back the register to verify the result. Multiword datapoints continue to be monitored as sensors.
+Newly discovered single-register datapoints with a supported **Writable** definition get a **Number**, **Select**, or **Switch** control. Read-only datapoints and multiword values are monitored as sensors. Sensor entities registered by older versions stay available for existing dashboards and automations. Use the Number, Select, or Switch entity to make changes.
+
+Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. FC03 and FC04 are read functions. The integration uses FC06 for an explicit write and reads back the register to verify the result.
 
 Writable hardware outputs documented as `0 = off` and `1 = on` appear as switches, including the WEZ MK1 output at register 1546. Any existing Number entity for the same output remains available for automations that already use it.
 
@@ -95,6 +111,6 @@ When solar is enabled and no SOL unit IDs have been selected, discovery checks t
 
 The WEZ flow setpoint (Hoval datapoint 1007, function group 10, function 1) is scaled in tenths of a degree when the workbook lists `Decimal = 0` for it. For example, unit 1 register 18724 reports a setpoint of 31.0 °C from a raw value of 310.
 
-- [Hoval workbook download](https://www.hoval.com/tte-excelfiles)
+- [Hoval workbook download](https://cdn.hoval.com/toptronice-gateway-modbus-datapoints_hybris_original.xlsx)
 - [Hoval gateway manual](https://www.hoval.ch/medias/4214514-10-DE.pdf?context=bWFzdGVyfHJvb3R8MTU2NzM2M3xhcHBsaWNhdGlvbi9wZGZ8YURVMkwyZ3dNaTh4TURVMk1ERTJPRGd5TURjMk5pODBNakUwTlRFMExURXdMVVJGTG5Ca1pnfDYwYmY0NzA1ZTc3ZDEzY2JkNTViYjUyMjAzMTc5ZGQxZmNlYTQ4NGFlMTA5MTFjZmFjMWE1M2NkZDRmZmI3NzQ)
 - [Modbus TCP implementation guide](https://www.modbus.org/docs/Modbus_Messaging_Implementation_Guide_V1_0b.pdf)

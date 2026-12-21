@@ -1,4 +1,5 @@
 import { drawPipes, equipment } from "./dashboard/equipment.js";
+import { applyAppearance, appearanceFields, appearanceStyles, overviewColors, usesDarkTheme } from "./dashboard/appearance.js";
 
 import "./hoval-heating-curve-card.js";
 
@@ -55,6 +56,11 @@ function node(tag, className, value) {
 
 function isAvailable(entity) {
   return entity && entity.state !== "unavailable" && entity.state !== "unknown";
+}
+
+function compareReadingEntities(left, right) {
+  const isSensor = entity => entity.entity_id.startsWith("sensor.");
+  return Number(isSensor(left)) - Number(isSensor(right)) || left.entity_id.localeCompare(right.entity_id);
 }
 
 function language(hass) {
@@ -124,6 +130,7 @@ class HovalDashboardCard extends HTMLElement {
 
   setConfig(config) {
     this.config = config;
+    applyAppearance(this, config.appearance, overviewColors);
     this.scheduleRender();
   }
 
@@ -180,7 +187,7 @@ class HovalDashboardCard extends HTMLElement {
       const previous = readings.get(key);
       if (!previous || (isAvailable(entity) && !isAvailable(previous.entity)) ||
         (isAvailable(entity) === isAvailable(previous.entity) &&
-          (unit < previous.unit || (unit === previous.unit && entity.entity_id < previous.entity.entity_id)))) {
+          (unit < previous.unit || (unit === previous.unit && compareReadingEntities(entity, previous.entity) < 0)))) {
         readings.set(key, { metric, circuit, unit, entity });
       }
     }
@@ -428,8 +435,10 @@ class HovalDashboardEditor extends HTMLElement {
 
   set hass(hass) {
     const locale = language(hass);
-    if (this.locale !== locale) {
+    const dark = usesDarkTheme(hass);
+    if (this.locale !== locale || this.dark !== dark) {
       this.locale = locale;
+      this.dark = dark;
       this.render();
     }
   }
@@ -464,6 +473,7 @@ class HovalDashboardEditor extends HTMLElement {
       .area { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; }
       button:disabled { opacity: .42; }
       summary { cursor: pointer; margin-block: 8px; }
+      ${appearanceStyles}
     `);
     const fields = node("div", "fields");
     const title = node("input");
@@ -488,7 +498,7 @@ class HovalDashboardEditor extends HTMLElement {
     select("columns", de ? "Spalten" : "Columns", {
       auto: ["Automatic", "Automatisch"], 1: ["One", "Eine"], 2: ["Two", "Zwei"], 3: ["Three", "Drei"],
     }, "auto");
-    select("colors", de ? "Farben" : "Colors", {
+    select("colors", de ? "Farbschema" : "Color scheme", {
       grouped: ["By area", "Je Bereich"], neutral: ["Uniform", "Einheitlich"],
     }, "grouped");
 
@@ -555,7 +565,9 @@ class HovalDashboardEditor extends HTMLElement {
       }
       values.append(choices);
     }
-    this.shadowRoot.replaceChildren(style, fields, history, areas, values);
+    const appearance = appearanceFields(this.config.appearance, overviewColors, de, this.dark,
+      settings => this.update({ appearance: settings }));
+    this.shadowRoot.replaceChildren(style, fields, appearance, history, areas, values);
   }
 }
 

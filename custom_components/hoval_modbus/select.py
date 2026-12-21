@@ -14,6 +14,7 @@ class HovalSelect(HovalEntity, SelectEntity):
 
     def __init__(self, coordinator, entry, key: str) -> None:
         super().__init__(coordinator, entry, key)
+        self._attr_extra_state_attributes = self._dashboard_attributes(entry)
         self._attr_options = list(self.point.choices)
 
     @property

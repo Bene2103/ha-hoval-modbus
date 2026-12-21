@@ -129,6 +129,11 @@ class Datapoint:
         return max(1, _TYPE_BITS[self.datatype] // 16)
 
     @property
+    def writable(self) -> bool:
+        """Return whether the catalog supplies a supported write control."""
+        return self.write_range is not None or bool(self.write_mask)
+
+    @property
     def heating_circuit(self) -> int | None:
         if self.module in ("WEZ", "HKW", "FW") and self.function_group == 1:
             if self.function_number is not None and 0 <= self.function_number < 5:
@@ -200,7 +205,8 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
         requested = "Deutsch" if language.startswith("de") else "English"
-        worksheet = workbook[requested if requested in workbook.sheetnames else "English"]
+        sheet_name = requested if requested in workbook.sheetnames else "English"
+        worksheet = workbook[sheet_name]
         rows = worksheet.iter_rows(max_col=50, values_only=True)
         headers = next(rows, ())
         columns = {str(value).strip(): index for index, value in enumerate(headers) if value}
@@ -212,6 +218,39 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
             unit = cells[columns["UnitId"]]
             if type(address) is int and type(unit) is int and 0 <= address <= 65535 and unit > 0:
                 indexed[(unit, address)] = cells
+
+        # Some workbook translations omit a name or the output's on/off comment.
+        # Keep the selected sheet's address, datatype and write limits authoritative.
+        supplemental = {}
+        if sheet_name != "Deutsch" and "Deutsch" in workbook.sheetnames:
+            name_col = columns["DatapointName"]
+            comment_col = columns.get("Commentary")
+            bounds = [columns.get(header) for header in ("Min. value", "Max. value", "Steps")]
+            missing = {
+                key for key, row in indexed.items()
+                if not str(row[name_col] or "").strip() or (
+                    comment_col is not None and not str(row[comment_col] or "").strip()
+                    and all(index is not None for index in bounds)
+                    and tuple(row[index] for index in bounds) == (0, 1, 1)
+                )
+            }
+            if missing:
+                localized = workbook["Deutsch"].iter_rows(max_col=50, values_only=True)
+                fields = {str(value).strip(): index for index, value in enumerate(next(localized, ())) if value}
+                if {"UnitId", "Register Address", "UnitName", *_IDENTITY} <= fields.keys():
+                    for row in localized:
+                        key = (row[fields["UnitId"]], row[fields["Register Address"]])
+                        if key not in missing:
+                            continue
+                        original = indexed[key]
+                        if all(
+                            column in columns and row[fields[column]] == original[columns[column]]
+                            for column in ("UnitName", *_IDENTITY)
+                        ):
+                            supplemental[key] = {
+                                field: row[fields[field]] for field in ("DatapointName", "Function name", "Commentary")
+                                if field in fields
+                            }
     finally:
         workbook.close()
 
@@ -225,10 +264,17 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
         datatype = cell(row, "TypeName")
         if (unit, address) in consumed or datatype not in _TYPE_BITS:
             continue
+        translated = supplemental.get((unit, address), {})
+        writable = str(cell(row, "Writable")).strip().casefold() == "yes"
         name = str(cell(row, "DatapointName") or "").strip()
-        if not name:
-            continue
         qualifier = str(cell(row, "Function name") or "").strip()
+        if not name and translated.get("DatapointName"):
+            name = str(translated["DatapointName"]).strip()
+            qualifier = qualifier or str(translated.get("Function name") or "").strip()
+        if not name and not writable:
+            continue
+        if not name:
+            name = f"{cell(row, 'UnitName')} · {address}"
         if qualifier and qualifier.casefold() not in name.casefold():
             name = f"{qualifier} · {name}"
         decimals = _decimal_places(cell(row, "Decimal"))
@@ -266,7 +312,7 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
         consumed.update(siblings)
         if point.words > 1:
             point = replace(point, name=point.name.rsplit("_", 1)[0])
-        elif str(cell(row, "Writable")).strip().casefold() == "yes":
+        elif writable:
             minimum, maximum, step = (
                 cell(row, "Min. value"), cell(row, "Max. value"), cell(row, "Steps"),
             )
@@ -296,7 +342,7 @@ def load_catalog(path: Path, language: str) -> dict[str, Datapoint]:
                 minimum = -(-max(minimum, lowest) // step) * step
                 maximum = (min(maximum, highest) // step) * step
                 if minimum <= maximum:
-                    commentary = str(cell(row, "Commentary") or "")
+                    commentary = str(cell(row, "Commentary") or "").strip() or str(translated.get("Commentary") or "")
                     switch_output = (
                         decimals == 0
                         and (minimum, maximum, step) == (0, 1, 1)

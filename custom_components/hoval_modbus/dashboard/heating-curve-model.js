@@ -167,7 +167,7 @@ function drawPlot(plot, saved, draft, outdoor, actual, hass, format) {
   plot.setAttribute("aria-label", text("Heating curve. Preview target: ","Heizkennlinie. Vorschau-Sollwert: ") + format(estimate));
   if (Number.isFinite(region.limit) && region.limit < xMax) {
     const cutoff = Math.max(left,x(region.limit));
-    mark("rect",{x:cutoff,y:top,width:right-cutoff,height:bottom-top,fill:colors("panel")});
+    mark("rect",{x:cutoff,y:top,width:right-cutoff,height:bottom-top,fill:"var(--hk-plot-region, var(--hk-panel))"});
     line(cutoff,top,cutoff,bottom,colors("line"),{"stroke-dasharray":"3 4"});
     if (right-cutoff > 74) label(text("Heating limit","Heizgrenze"),cutoff+5,top+12);
   }
@@ -187,7 +187,7 @@ function drawPlot(plot, saved, draft, outdoor, actual, hass, format) {
   label(text("Outdoor temperature (°C)","Außentemperatur (°C)"),(left+right)/2,height-3,{"text-anchor":"middle"});
   if (Number.isFinite(outdoor)) line(x(outdoor),top,x(outdoor),bottom,colors("actual"),{"stroke-dasharray":"3 4","stroke-opacity":".65"});
   for (const [points,tone,style] of [
-    [saved,"muted",{"stroke-dasharray":"5 5","stroke-width":2}],
+    [saved,"saved",{"stroke-dasharray":"5 5","stroke-width":2}],
     [draft,"accent",{"stroke-width":2.8}],
   ]) {
     if (complete(points)) {

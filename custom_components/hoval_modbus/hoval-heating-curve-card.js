@@ -2,6 +2,7 @@ import {
   role, settings, readouts, l, node, numeric, domain, temperature, detect, circuits, resolve,
   stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot,
 } from "./dashboard/heating-curve-model.js";
+import { applyAppearance, appearanceFields, appearanceStyles, curveColors, usesDarkTheme } from "./dashboard/appearance.js";
 
 const cardType = "hoval-heating-curve-card";
 const css = new URL("./dashboard/heating-curve.css", import.meta.url);
@@ -86,6 +87,7 @@ class HovalHeatingCurveCard extends HTMLElement {
     if (JSON.stringify(this.config) === JSON.stringify(config)) return;
     if (this.config?.circuit !== config.circuit) this.active = config.circuit;
     this.config = config;
+    applyAppearance(this, config.appearance, curveColors);
     this.schedule();
   }
 
@@ -358,7 +360,8 @@ class HovalHeatingCurveEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const groups = detect(hass);
-    const signature = JSON.stringify([hass.language, hass.locale?.language, ...groups]);
+    this.dark = usesDarkTheme(hass);
+    const signature = JSON.stringify([hass.language, hass.locale?.language, this.dark, ...groups]);
     if (signature !== this.groupsSignature) {
       this.groupsSignature = signature;
       this.groups = groups;
@@ -382,7 +385,11 @@ class HovalHeatingCurveEditor extends HTMLElement {
     else delete bindings[key];
     if (Object.keys(bindings).length) entities[this.active] = bindings;
     else delete entities[this.active];
-    this.config = {...this.config,entities};
+    this.update({entities});
+  }
+
+  update(changes) {
+    this.config = {...this.config,...changes};
     this.dispatchEvent(new CustomEvent("config-changed",{
       detail:{config:this.config},bubbles:true,composed:true,
     }));
@@ -462,8 +469,11 @@ class HovalHeatingCurveEditor extends HTMLElement {
         border-radius:6px; font:inherit; background:var(--card-background-color,Canvas); color:var(--primary-text-color); }
       .help,.source { color:var(--secondary-text-color); overflow-wrap:anywhere; }
       .source { display:block; margin-top:3px; }
+      ${appearanceStyles}
     `);
-    this.shadowRoot.replaceChildren(style,label,text,fields);
+    const appearance = appearanceFields(this.config.appearance, curveColors, this.text(false,true), this.dark,
+      settings => this.update({appearance:settings}));
+    this.shadowRoot.replaceChildren(style,appearance,label,text,fields);
   }
 }
 

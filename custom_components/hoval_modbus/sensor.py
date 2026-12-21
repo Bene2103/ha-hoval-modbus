@@ -3,6 +3,7 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory, PERCENTAGE, UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import DOMAIN
@@ -20,7 +21,15 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     )
 
     async_add_entities([HovalScanProgress(entry)])
-    add_discovered_entities(entry, async_add_entities, HovalSensor, lambda point: True)
+    registry = er.async_get(hass)
+
+    def accepts(point):
+        return not point.writable or (
+            # Keep the read-only mirror for existing dashboards and automations.
+            registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{point.key}") is not None
+        )
+
+    add_discovered_entities(entry, async_add_entities, HovalSensor, accepts)
 
 
 class HovalScanProgress(SensorEntity):
