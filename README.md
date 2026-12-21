@@ -1,15 +1,34 @@
 # Hoval TopTronic E Modbus
 
-Read-only Home Assistant integration for a Hoval heat pump and connected TopTronic E modules. The integration uses a single Modbus TCP connection to the gateway and creates sensors as the listed data points return values.
+<img src="custom_components/hoval_modbus/brand/icon.png" alt="Hoval TopTronic E Modbus project logo" width="104">
+
+Home Assistant integration for a Hoval heat pump and connected TopTronic E modules. The integration uses a single Modbus TCP connection to the gateway and creates sensors as the listed data points return values.
 
 ## Installation
 
-1. Copy the `custom_components/hoval_modbus` directory to your Home Assistant configuration directory under `custom_components`.
-2. Save your Hoval register workbook as `TTE-GW-Modbus-datapoints.xlsx` in the Home Assistant configuration directory. The integration uses the English or German sheet, depending on the Home Assistant language.
-3. Restart Home Assistant and add **Hoval TopTronic E Modbus** under **Settings → Devices & services**.
-4. Enter the gateway host. The default port is 502, the default read function is FC03, and the default polling interval is 30 seconds.
+### HACS
 
-Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook. All register requests are reads.
+1. In HACS, open the three-dot menu and select **Custom repositories**.
+2. Add `https://github.com/Bene2103/ha-hoval-modbus` with the category **Integration**.
+3. Open **Hoval TopTronic E Modbus** in HACS and select **Download**.
+
+On Home Assistant versions with the built-in Marketplace, add the same GitHub URL as a custom repository there.
+
+### Manual installation
+
+Copy `custom_components/hoval_modbus` to the `custom_components` directory in your Home Assistant configuration.
+
+### Gateway setup
+
+1. Save your Hoval register workbook as `TTE-GW-Modbus-datapoints.xlsx` in the Home Assistant configuration directory. The integration uses the English or German sheet, depending on the Home Assistant language.
+2. Restart Home Assistant and add **Hoval TopTronic E Modbus** under **Settings → Devices & services**.
+3. Enter the gateway host. The default port is 502, the default read function is FC03, and the default polling interval is 30 seconds.
+
+The integration's logo appears in Home Assistant 2026.3 and later.
+
+Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
+
+Single-register datapoints marked **Writable** also get a **Number** or **Select** control once discovered. Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. The integration sends a Modbus function 06 write only in response to a control action and reads back the register to verify the result. Multiword datapoints continue to be monitored as sensors.
 
 Hoval's workbook uses CAN module addresses. Addresses up to 255 are sent as the Modbus TCP unit ID. For higher CAN addresses, the integration probes the listed register using direct TCP unit ID 255. Support for that route depends on the gateway firmware. The additional SOL pair with unit 65 and register 1291 is included because it has been confirmed on one installation.
 

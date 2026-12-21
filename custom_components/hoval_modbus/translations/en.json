@@ -18,5 +18,22 @@
     "abort": {
       "already_configured": "This gateway is already configured."
     }
+  },
+  "exceptions": {
+    "invalid_write_value": {
+      "message": "The value is outside the options permitted by the Hoval workbook."
+    },
+    "write_unavailable": {
+      "message": "The datapoint is currently unavailable."
+    },
+    "write_failed": {
+      "message": "The write request could not be confirmed."
+    },
+    "write_rejected": {
+      "message": "The gateway rejected the write request. Response: {response}"
+    },
+    "write_unconfirmed": {
+      "message": "The gateway accepted the write request. The requested value was not confirmed by the subsequent read."
+    }
   }
 }

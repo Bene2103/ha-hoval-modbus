@@ -18,5 +18,22 @@
     "abort": {
       "already_configured": "Dieses Gateway ist bereits eingerichtet."
     }
+  },
+  "exceptions": {
+    "invalid_write_value": {
+      "message": "Der Wert ist laut Hoval-Datenpunktliste nicht zulässig."
+    },
+    "write_unavailable": {
+      "message": "Der Datenpunkt ist derzeit nicht verfügbar."
+    },
+    "write_failed": {
+      "message": "Der Schreibbefehl konnte nicht bestätigt werden."
+    },
+    "write_rejected": {
+      "message": "Das Gateway hat den Schreibbefehl abgelehnt. Antwort: {response}"
+    },
+    "write_unconfirmed": {
+      "message": "Das Gateway hat den Schreibbefehl angenommen. Der gewünschte Wert wurde beim anschließenden Auslesen noch nicht bestätigt."
+    }
   }
 }
