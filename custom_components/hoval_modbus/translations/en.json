@@ -28,6 +28,13 @@
       "already_configured": "This gateway is already configured."
     }
   },
+  "entity": {
+    "button": {
+      "scan_all": {
+        "name": "Scan all now"
+      }
+    }
+  },
   "exceptions": {
     "invalid_write_value": {
       "message": "The value is outside the options permitted by the Hoval workbook."

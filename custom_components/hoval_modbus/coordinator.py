@@ -19,9 +19,14 @@ from pymodbus.exceptions import ModbusException
 from .catalog import Datapoint, blocks, filter_catalog, load_catalog
 from .const import (
     CATALOG_FILENAME,
+    CONF_EXTRA_MODULES,
+    CONF_HEATING_CIRCUITS,
     CONF_REGISTER_TYPE,
     CONF_SCAN_INTERVAL,
+    CONF_SOLAR,
     DOMAIN,
+    EXTRA_MODULES,
+    HEATING_CIRCUITS_AUTO,
     READ_AUTO,
     READ_HOLDING,
     READ_HOLDING_ONLY,
@@ -43,6 +48,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.installation = {**entry.data, **entry.options}
         self.found = set()
         self.data = {}
+        self.scan_scope: dict = {}
+        self.scan_cursor = 0
+        self.scan_complete = False
+        self.scan_task: asyncio.Task | None = None
         self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.client = AsyncModbusTcpClient(
             entry.data[CONF_HOST], port=entry.data[CONF_PORT], timeout=2, retries=0,
@@ -69,6 +78,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         """Load the catalog in a worker and restore previously responding points."""
         path = Path(self.hass.config.path(CATALOG_FILENAME))
         try:
+            workbook = await self.hass.async_add_executor_job(path.stat)
             catalog = await self.hass.async_add_executor_job(
                 load_catalog, path, self.hass.config.language
             )
@@ -77,18 +87,51 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         self.points = filter_catalog(catalog, self.installation)
         cache = await self.store.async_load() or {}
         self.found = self.points.keys() & set(cache.get("found", []))
+        self.scan_scope = {
+            "heating_circuits": self.installation.get(
+                CONF_HEATING_CIRCUITS, HEATING_CIRCUITS_AUTO
+            ),
+            "solar": self.installation.get(CONF_SOLAR, True),
+            "modules": sorted(self.installation.get(CONF_EXTRA_MODULES, EXTRA_MODULES)),
+            "workbook_mtime": workbook.st_mtime_ns,
+            "workbook_size": workbook.st_size,
+            "read_mode": self.read_mode,
+        }
         if self.read_mode == READ_AUTO:
             self.preferred_functions = {
                 key: function
                 for key, function in cache.get("read_functions", {}).items()
                 if key in self.found and function in self.read_functions
             }
+        if cache.get("scan_scope") == self.scan_scope:
+            self.scan_cursor = cache.get("scan_cursor", 0)
+            self.scan_complete = cache.get("scan_complete", False)
+        elif "scan_scope" not in cache and "found" in cache:
+            # Earlier versions did not distinguish checkpoints from the end of a scan.
+            # Keep their known results and let the user request a fresh scan.
+            self.scan_complete = True
+            await self.store.async_save(self._discovery_cache())
 
     def _discovery_cache(self) -> dict:
         return {
             "found": sorted(self.found),
             "read_functions": self.preferred_functions.copy(),
+            "scan_scope": self.scan_scope,
+            "scan_cursor": self.scan_cursor,
+            "scan_complete": self.scan_complete,
         }
+
+    def async_start_scan(self, *, force: bool = False) -> None:
+        """Start or resume discovery, with at most one scan per gateway."""
+        if self.scan_task is not None and not self.scan_task.done():
+            return
+        if force:
+            self.scan_cursor = 0
+            self.scan_complete = False
+        if not self.scan_complete:
+            self.scan_task = self.config_entry.async_create_background_task(
+                self.hass, self.async_discover(), "Hoval register discovery"
+            )
 
     def _read_order(self, key: str) -> tuple[str, ...]:
         if self.read_mode == READ_INPUT:
@@ -217,7 +260,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
     async def async_discover(self) -> None:
         """Probe the catalog in the background without blocking integration setup."""
         _LOGGER.info("Starting Hoval discovery with %s catalog entries", len(self.points))
+        await self.store.async_save(self._discovery_cache())
         for index, block in enumerate(blocks(self.points.values()), start=1):
+            if index <= self.scan_cursor:
+                continue
             while True:
                 try:
                     sequence = self.write_sequence
@@ -231,8 +277,10 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                 self._keep_concurrent_writes(snapshot, sequence)
                 self.data = snapshot
                 self.async_update_listeners()
+            self.scan_cursor = index
             if index % 100 == 0:
                 await self.store.async_save(self._discovery_cache())
+        self.scan_complete = True
         await self.store.async_save(self._discovery_cache())
         _LOGGER.info("Hoval discovery finished with %s responding data points", len(self.found))
 

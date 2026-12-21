@@ -9,7 +9,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .coordinator import HovalCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT]
+PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT, Platform.BUTTON]
 
 async def async_setup(hass, config) -> bool:
     """Serve the dashboard card as a frontend resource."""
@@ -38,7 +38,7 @@ async def async_setup_entry(hass, entry) -> bool:
         raise ConfigEntryNotReady(str(err)) from err
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_create_background_task(hass, coordinator.async_discover(), "Hoval register discovery")
+    coordinator.async_start_scan()
     return True
 
 

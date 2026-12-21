@@ -28,6 +28,13 @@
       "already_configured": "Dieses Gateway ist bereits eingerichtet."
     }
   },
+  "entity": {
+    "button": {
+      "scan_all": {
+        "name": "Jetzt alles scannen"
+      }
+    }
+  },
   "exceptions": {
     "invalid_write_value": {
       "message": "Der Wert ist laut Hoval-Datenpunktliste nicht zulässig."

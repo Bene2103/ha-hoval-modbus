@@ -45,6 +45,8 @@ The card shows the available temperatures, operating mode, and power readings fr
 
 Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
 
+After discovery finishes, Home Assistant restarts poll only previously discovered datapoints. A scan that was interrupted resumes from its last checkpoint. A changed installation profile or workbook starts a new discovery scan. To scan the selected modules manually, open the gateway device under **Settings → Devices & services** and press **Scan all now**. You can also add this button entity to a dashboard.
+
 Single-register datapoints marked **Writable** also get a **Number** or **Select** control once discovered. Numbers use the workbook's scaled limits and step. Selects use the permitted codes from Hoval's list mask and display labels when available. The integration sends a Modbus function 06 write only in response to a control action and reads back the register to verify the result. Multiword datapoints continue to be monitored as sensors.
 
 Hoval's workbook uses CAN module addresses. Addresses up to 255 are sent as the Modbus TCP unit ID. For higher CAN addresses, the integration probes the listed register using direct TCP unit ID 255. Support for that route depends on the gateway firmware. The additional SOL pair with unit 65 and register 1291 is included because it has been confirmed on one installation.
