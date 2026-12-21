@@ -1,5 +1,5 @@
 import {
-  role, settings, readouts, l, node, numeric, domain, temperature, detect, circuits, resolve,
+  role, settings, readouts, l, node, numeric, domain, temperature, detect, circuits, fixedValues, resolve,
   stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot,
 } from "./dashboard/heating-curve-model.js";
 import { applyAppearance, appearanceFields, appearanceStyles, curveColors, usesDarkTheme } from "./dashboard/appearance.js";
@@ -184,13 +184,14 @@ class HovalHeatingCurveCard extends HTMLElement {
     this.picker.hidden = choices.length < 2;
     this.empty.hidden = Boolean(this.active);
     this.empty.textContent = this.text(
-      "No heating circuit found. You can assign entities in the card editor.",
-      "Kein Heizkreis gefunden. Im Karteneditor kannst du Entitäten zuordnen."
+      "No heating circuit found. Assign entities or fixed values in the card editor.",
+      "Kein Heizkreis gefunden. Im Karteneditor kannst du Entitäten oder feste Werte zuordnen."
     );
     this.content.hidden = !this.active;
     if (!this.active) return;
 
     this.bindings = resolve(this.config,groups,this.active);
+    const fixed = fixedValues(this.config,this.active);
     const changes = this.drafts.get(this.active) ?? new Map();
     for (const [key, pending] of changes) if (pending.id !== this.bindings[key]) changes.delete(key);
     const saved = {}, draft = {};
@@ -201,8 +202,8 @@ class HovalHeatingCurveCard extends HTMLElement {
       const raw = numeric(state);
       const pending = changes.get(key);
       const value = pending ? pending.value : raw;
-      saved[key] = temperature(raw,state);
-      draft[key] = temperature(value,state);
+      saved[key] = fixed[key] ?? temperature(raw,state);
+      draft[key] = fixed[key] ?? temperature(value,state);
       const writable = supportedLimits(state,id);
       editable ||= writable;
       field.title.textContent = key === "limit" ? this.text("Heating limit","Heizgrenze") :
@@ -226,7 +227,7 @@ class HovalHeatingCurveCard extends HTMLElement {
       }
     }
     this.form.querySelector(".hk-actions").hidden = !editable;
-    this.form.hidden = !settings.some(key => this.bindings[key]);
+    this.form.hidden = !settings.some(key => this.bindings[key] || Object.hasOwn(fixed,key));
     const reading = key => {
       const state = hass.states[this.bindings[key]];
       return temperature(numeric(state),state);
@@ -242,7 +243,8 @@ class HovalHeatingCurveCard extends HTMLElement {
       value.textContent = this.format(values[key]);
     }
     const labels = {
-      saved:this.text("Controller settings","Reglereinstellung"),
+      saved:Object.keys(fixed).length ? this.text("Reference curve","Referenzkurve") :
+        this.text("Controller settings","Reglereinstellung"),
       preview:this.text("Draft curve","Vorschaukurve"),
       actual:this.text("Actual flow","Vorlauf Ist"),
       entities:this.text("Entities","Entitäten"),
@@ -251,11 +253,13 @@ class HovalHeatingCurveCard extends HTMLElement {
       this.shadowRoot.querySelector("[data-label=" + key + "]").textContent = value;
     }
     const overrides = this.config.entities?.[this.active] ?? {};
-    this.shadowRoot.querySelector("[data-assignment]").textContent = Object.keys(overrides).length
+    this.shadowRoot.querySelector("[data-assignment]").textContent = Object.keys(overrides).length || Object.keys(fixed).length
       ? this.text("Manual selections","Manuell angepasst") : this.text("Automatically assigned","Automatisch zugeordnet");
     for (const [key,{title,value}] of this.sourceNodes) {
       title.textContent = this.text(...role[key]);
-      value.textContent = this.bindings[key] || "–";
+      value.textContent = Object.hasOwn(fixed,key)
+        ? this.text("Fixed value","Fester Wert") + " · " + this.format(fixed[key])
+        : this.bindings[key] || "–";
     }
     const issue = this.validate(changes,draft);
     const feedback = this.feedback;
@@ -275,9 +279,12 @@ class HovalHeatingCurveCard extends HTMLElement {
     const {saved,draft,outdoor,actual} = this.curve;
     drawPlot(this.plot,saved,draft,outdoor,actual,this._hass,value => this.format(value));
     this.missing.hidden = complete(saved) || complete(draft);
-    this.missing.textContent = this.text(
+    this.missing.textContent = curveValid(draft) ? this.text(
       "A curve appears when the outdoor and flow temperatures at both points are available.",
       "Die Kurve erscheint, sobald Außen- und Vorlauftemperatur für beide Punkte verfügbar sind."
+    ) : this.text(
+      "Check the order of the outdoor and flow temperatures at both points.",
+      "Prüfe die Reihenfolge der Außen- und Vorlauftemperaturen an beiden Punkten."
     );
   }
 
@@ -378,14 +385,34 @@ class HovalHeatingCurveEditor extends HTMLElement {
 
   text(en,de) { return l(this._hass,en,de); }
 
-  change(key,id) {
+  changeSource(key,source) {
     const entities = {...this.config.entities};
+    const fixed_values = {...this.config.fixed_values};
     const bindings = {...entities[this.active]};
-    if (id) bindings[key] = id;
-    else delete bindings[key];
+    const fixed = {...fixed_values[this.active]};
+    const field = this.shadowRoot.querySelector("[data-setting='" + key + "']");
+    if (Object.hasOwn(source,"id")) {
+      if (source.id) {
+        bindings[key] = source.id;
+        delete fixed[key];
+        const input = field?.querySelector("input[type='number']");
+        if (input) input.value = "";
+      } else {
+        delete bindings[key];
+      }
+    } else if (Number.isFinite(source.value)) {
+      fixed[key] = source.value;
+      delete bindings[key];
+      const picker = field?.querySelector("[data-entity-picker]");
+      if (picker) picker.value = "";
+    } else {
+      delete fixed[key];
+    }
     if (Object.keys(bindings).length) entities[this.active] = bindings;
     else delete entities[this.active];
-    this.update({entities});
+    if (Object.keys(fixed).length) fixed_values[this.active] = fixed;
+    else delete fixed_values[this.active];
+    this.update({entities,fixed_values});
   }
 
   update(changes) {
@@ -399,6 +426,7 @@ class HovalHeatingCurveEditor extends HTMLElement {
     const domains = readouts.includes(key) ? ["sensor","number","input_number"] : ["number","input_number","sensor"];
     if (customElements.get("ha-entity-picker")) {
       const picker = node("ha-entity-picker");
+      picker.dataset.entityPicker = "";
       picker.hass = this._hass;
       picker.label = label;
       picker.placeholder = this.text("Automatic","Automatisch");
@@ -413,7 +441,7 @@ class HovalHeatingCurveEditor extends HTMLElement {
       picker.addEventListener("value-changed",event => {
         const selected = event.detail.value || "";
         if (selected !== (this.config.entities?.[this.active]?.[key] || "")) {
-          this.change(key,selected);
+          this.changeSource(key,{id:selected});
         }
       });
       return picker;
@@ -422,6 +450,7 @@ class HovalHeatingCurveEditor extends HTMLElement {
     const wrap = node("label");
     wrap.append(node("span","",label));
     const select = node("select");
+    select.dataset.entityPicker = "";
     select.setAttribute("aria-label",label);
     const choices = Object.entries(this._hass.states || {}).filter(([id,state]) =>
       domains.includes(domain(id)) && temperature(0,state) !== undefined &&
@@ -430,7 +459,7 @@ class HovalHeatingCurveEditor extends HTMLElement {
       .sort((a,b) => a[1].localeCompare(b[1]));
     if (value && !choices.some(([id]) => id === value)) choices.unshift([value,value]);
     stableOptions(select,[["",this.text("Automatic","Automatisch")],...choices],value);
-    select.addEventListener("change",() => this.change(key,select.value));
+    select.addEventListener("change",() => this.changeSource(key,{id:select.value}));
     wrap.append(select);
     return wrap;
   }
@@ -448,16 +477,32 @@ class HovalHeatingCurveEditor extends HTMLElement {
     const label = node("label");
     label.append(node("span","",this.text("Heating circuit","Heizkreis")),select);
     const text = node("p","help",this.text(
-      "Leave an entity field empty to use automatic assignment. Assignments are saved for the selected circuit.",
-      "Lasse ein Entitätsfeld leer für die automatische Zuordnung. Die Auswahl wird für den gewählten Heizkreis gespeichert."
+      "For each curve setting, choose an entity or enter a fixed value in °C. Leave both empty for automatic assignment.",
+      "Wähle für jeden Kennlinienparameter eine Entität oder gib einen festen Wert in °C ein. Lass beide Felder für die automatische Zuordnung leer."
     ));
     const fields = node("div","fields");
+    const fixed = fixedValues(this.config,this.active);
     for (const [key,label] of Object.entries(role)) {
       const group = node("div");
+      group.dataset.setting = key;
       const automatic = groups.get(this.active)?.entities[key];
-      const picker = this.entityPicker(key,this.config.entities?.[this.active]?.[key],this.text(...label));
+      const labelText = this.text(...label);
+      const picker = this.entityPicker(key,this.config.entities?.[this.active]?.[key],labelText);
       const source = node("small","source",this.text("Automatic","Automatisch") + " · " + (automatic || "–"));
       group.append(picker,source);
+      if (settings.includes(key)) {
+        const fixedLabel = node("label","fixed-value",this.text("Fixed value (°C)","Fester Wert (°C)"));
+        const input = node("input");
+        input.type = "number";
+        input.step = "any";
+        input.setAttribute("aria-label",this.text("Fixed value · ","Fester Wert · ") + labelText);
+        input.value = fixed[key] ?? "";
+        input.addEventListener("change",() => {
+          if (input.validity.valid) this.changeSource(key,{value:input.valueAsNumber});
+        });
+        fixedLabel.append(input);
+        group.append(fixedLabel);
+      }
       fields.append(group);
     }
     const style = node("style","",`
@@ -465,8 +510,9 @@ class HovalHeatingCurveEditor extends HTMLElement {
       label { display:grid; gap:4px; }
       .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; }
       .fields > div { min-width:0; }
-      select { min-height:40px; min-width:0; max-width:100%; padding:6px; border:1px solid var(--divider-color);
+      select, input[type="number"] { min-height:40px; min-width:0; max-width:100%; padding:6px; border:1px solid var(--divider-color);
         border-radius:6px; font:inherit; background:var(--card-background-color,Canvas); color:var(--primary-text-color); }
+      .fixed-value { margin-top:5px; font-size:12px; }
       .help,.source { color:var(--secondary-text-color); overflow-wrap:anywhere; }
       .source { display:block; margin-top:3px; }
       ${appearanceStyles}

@@ -15,7 +15,11 @@
 :is(h2,h3,p) { margin: 0; }
 h2 { font-size: clamp(18px,3vw,25px); overflow-wrap: anywhere; }
 h3 { font-size: 15px; }
-.hv-surface { display:block; container-type:inline-size; overflow:hidden; background:var(--hv-bg); }
+.hv-surface {
+  --hv-bg-fill:color-mix(in srgb,var(--hv-bg) var(--hoval-background-opacity,100%),transparent);
+  --hv-panel-fill:color-mix(in srgb,var(--hv-panel) var(--hoval-background-opacity,100%),transparent);
+  display:block; container-type:inline-size; overflow:hidden; background:var(--hv-bg-fill);
+}
 :host([data-transparent-background]) .hv-surface {
   --ha-card-background:transparent; --ha-card-box-shadow:none;
   background:transparent; box-shadow:none; border-color:transparent;
@@ -36,7 +40,7 @@ h3 { font-size: 15px; }
 [data-columns="1"] { --hv-cols:1; }
 [data-columns="2"] { --hv-cols:2; }
 [data-columns="3"] { --hv-cols:3; }
-.hv-panel { min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px; background:var(--hv-panel); border:1px solid var(--hv-line); border-top:3px solid var(--hv-accent,var(--hv-teal)); border-radius:11px; }
+.hv-panel { min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px; background:var(--hv-panel-fill); border:1px solid var(--hv-line); border-top:3px solid var(--hv-accent,var(--hv-teal)); border-radius:11px; }
 [data-colors="neutral"] { --hv-amber:var(--hv-teal); --hv-purple:var(--hv-teal); }
 [data-area="storage"] { --hv-accent:var(--hoval-color-storage,var(--hv-amber)); }
 [data-area="floor"] { --hv-accent:var(--hoval-color-floor,var(--hv-purple)); }
@@ -62,7 +66,7 @@ h3 { font-size: 15px; }
 [data-layout="overview"] .hv-panel-title { justify-content:center; text-align:center; }
 [data-layout="overview"] .hv-panel-title ha-icon { display:none; }
 [data-layout="overview"] .hv-pair,
-[data-layout="overview"] .hv-rows { background:var(--hv-bg); padding:0 3px; }
+[data-layout="overview"] .hv-rows { background:var(--hv-bg-fill); padding:0 3px; }
 .hv-equipment { display:flex; justify-content:center; align-items:center; height:120px; margin:0; }
 .hv-equipment svg { width:min(100%,182px); height:100%; overflow:visible; color:var(--hv-accent,var(--hv-teal)); }
 .hv-hardware-face { fill:var(--hv-panel); stroke:currentColor; stroke-width:1.55; }

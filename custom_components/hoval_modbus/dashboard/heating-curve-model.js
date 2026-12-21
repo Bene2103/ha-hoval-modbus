@@ -77,10 +77,17 @@ function detect(hass) {
 }
 
 function circuits(hass, config, groups, includeManual = false) {
-  const ids = new Set([...groups.keys(), ...Object.keys(config.entities || {})]);
+  const ids = new Set([...groups.keys(), ...Object.keys(config.entities || {}),
+    ...Object.keys(config.fixed_values || {}).filter(key => Object.keys(fixedValues(config,key)).length),
+  ]);
   if (includeManual) ids.add(manual);
   const known = [...ids].sort((a,b) => {
-    const score = key => settings.filter(field => config.entities?.[key]?.[field] || groups.get(key)?.entities[field]).length;
+    const score = key => {
+      const fixed = fixedValues(config,key);
+      return settings.filter(field =>
+        config.entities?.[key]?.[field] || groups.get(key)?.entities[field] || Object.hasOwn(fixed,field)
+      ).length;
+    };
     return score(b) - score(a) || a.localeCompare(b, undefined, { numeric: true });
   });
   return known.map(key => {
@@ -92,8 +99,17 @@ function circuits(hass, config, groups, includeManual = false) {
   });
 }
 
+function fixedValues(config, circuit) {
+  const configured = config.fixed_values?.[circuit] ?? {};
+  const entities = config.entities?.[circuit] ?? {};
+  return Object.fromEntries(settings.filter(key => !entities[key] && Number.isFinite(configured[key]))
+    .map(key => [key,configured[key]]));
+}
+
 function resolve(config, groups, circuit) {
-  return { ...groups.get(circuit)?.entities, ...config.entities?.[circuit] };
+  const entities = { ...groups.get(circuit)?.entities, ...config.entities?.[circuit] };
+  for (const key of Object.keys(fixedValues(config,circuit))) delete entities[key];
+  return entities;
 }
 
 function stableOptions(select, choices, selected) {
@@ -157,6 +173,10 @@ function drawPlot(plot, saved, draft, outdoor, actual, hass, format) {
   const xMax = Math.ceil(Math.max(25,...xValues.filter(Number.isFinite))/5)*5 + 2;
   const yMin = Math.floor(Math.min(15,...yValues)/5)*5;
   const yMax = Math.ceil(Math.max(40,...yValues)/5)*5 + 5;
+  if (!Number.isFinite(xMax-xMin) || !Number.isFinite(yMax-yMin)) {
+    plot.replaceChildren();
+    return;
+  }
   const left=34,right=width-13,top=24,bottom=height-34;
   const x = value => left+(value-xMin)/(xMax-xMin)*(right-left);
   const y = value => bottom-(value-yMin)/(yMax-yMin)*(bottom-top);
@@ -203,4 +223,4 @@ function drawPlot(plot, saved, draft, outdoor, actual, hass, format) {
 }
 
 
-export { role, settings, readouts, manual, l, node, numeric, domain, writable, temperature, detect, circuits, resolve, stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot };
+export { role, settings, readouts, manual, l, node, numeric, domain, writable, temperature, detect, circuits, fixedValues, resolve, stableOptions, supportedLimits, validRange, curveValid, complete, previewTarget, drawPlot };

@@ -75,14 +75,16 @@ The card matches discovered Hoval entities by gateway, unit ID and heating circu
 
 To override a match, open **Edit card**, choose the heating circuit, and select the entity for that field. Clear the selection to restore automatic assignment. The editor also offers a manual circuit when your gateway does not expose a compatible curve. The card writes changes through Home Assistant only when you select **Apply settings** and the bound entity exposes a writable numeric range.
 
+For the design point, base point, and heating limit, you can enter a **Fixed value (°C)** instead of selecting an entity. This includes the base point's outdoor temperature on WEZ units that do not expose that datapoint. Fixed values are stored per heating circuit in the dashboard and are used only to draw and calculate the curve. Outdoor temperature and actual flow temperature still come from entities.
+
 ### Card colors and transparent backgrounds
 
-Both card editors have a **Colors and background** section. Choose individual colors or enable **Transparent background** to show the dashboard behind the card. **Default** restores the theme-aware color for a field. In YAML, use an optional `appearance` section with hex colors:
+Both card editors have a **Colors and background** section. Set **Background transparency** from 0% (opaque) to 100% (fully transparent). **Default** restores the theme-aware color for a field. In YAML, use an optional `appearance` section with a percentage and hex colors. Existing configurations with `transparent: true` still display a fully transparent background.
 
 ```yaml
 type: custom:hoval-dashboard-card
 appearance:
-  transparent: true
+  transparency: 50
   supply: "#f28755"
   return: "#50a9d8"
 ```
