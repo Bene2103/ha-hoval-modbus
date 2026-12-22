@@ -106,6 +106,12 @@
       "datapoint_missing": "Dieser Datenpunkt ist für diese Aktion nicht mehr verfügbar."
     },
     "error": {
+      "invalid_icon": "Wähle ein gültiges Symbol, zum Beispiel mdi:thermometer.",
+      "device_class_entity_mismatch": "Diese Geräteklasse passt nicht zum resultierenden Entitätstyp.",
+      "unit_device_class_mismatch": "Verwende eine Maßeinheit, die zur Geräteklasse passt.",
+      "numeric_sensor_only": "Diese Einstellung ist für numerische Sensoren verfügbar.",
+      "state_class_device_class_mismatch": "Diese Zustandsklasse passt nicht zur Geräteklasse.",
+      "unit_angle_mismatch": "Für Winkelmesswerte muss die Maßeinheit ° sein.",
       "empty_name": "Gib einen Namen für den Datenpunkt ein.",
       "register_span": "Der Datenpunkt reicht über Register 65535 hinaus.",
       "duplicate_datapoint": "Diese Kombination aus Unit-ID und Register steht bereits in der Excel-Liste oder ist für dieses Gateway konfiguriert.",
@@ -183,7 +189,17 @@
           "address": "Registeradresse",
           "datatype": "Datentyp",
           "decimals": "Nachkommastellen",
-          "uom": "Maßeinheit"
+          "uom": "Maßeinheit",
+          "device_class": "Geräteklasse",
+          "state_class": "Zustandsklasse",
+          "icon": "Symbol",
+          "display_precision": "Anzeigegenauigkeit"
+        },
+        "data_description": {
+          "device_class": "Automatisch verwendet die Voreinstellung der Integration. Mit Keine bleibt die Geräteklasse leer.",
+          "state_class": "Für numerische Sensoren. Automatisch verwendet die Voreinstellung der Integration.",
+          "icon": "Wähle ein Symbol oder leere das Feld für das Standardsymbol.",
+          "display_precision": "Optionale Anzahl der angezeigten Nachkommastellen bei numerischen Sensoren. Der ausgelesene Wert bleibt unverändert."
         }
       },
       "confirm_remove": {
@@ -205,6 +221,80 @@
     }
   },
   "selector": {
+    "device_class": {
+      "options": {
+        "auto": "Automatisch",
+        "none": "Keine",
+        "absolute_humidity": "Absolute Luftfeuchtigkeit",
+        "apparent_power": "Scheinleistung",
+        "aqi": "Luftqualitätsindex",
+        "area": "Fläche",
+        "atmospheric_pressure": "Luftdruck",
+        "battery": "Batterie",
+        "blood_glucose_concentration": "Blutzuckerkonzentration",
+        "carbon_dioxide": "Kohlendioxid",
+        "carbon_monoxide": "Kohlenmonoxid",
+        "conductivity": "Leitfähigkeit",
+        "current": "Stromstärke",
+        "data_rate": "Datenrate",
+        "data_size": "Datenmenge",
+        "distance": "Entfernung",
+        "duration": "Dauer",
+        "energy": "Energie",
+        "energy_distance": "Energie pro Strecke",
+        "energy_storage": "Gespeicherte Energie",
+        "frequency": "Frequenz",
+        "gas": "Gas",
+        "humidity": "Luftfeuchtigkeit",
+        "illuminance": "Beleuchtungsstärke",
+        "irradiance": "Bestrahlungsstärke",
+        "moisture": "Feuchtigkeit",
+        "monetary": "Geldwert",
+        "nitrogen_dioxide": "Stickstoffdioxid",
+        "nitrogen_monoxide": "Stickstoffmonoxid",
+        "nitrous_oxide": "Distickstoffmonoxid",
+        "ozone": "Ozon",
+        "ph": "pH-Wert",
+        "pm1": "Feinstaub PM1",
+        "pm10": "Feinstaub PM10",
+        "pm25": "Feinstaub PM2,5",
+        "pm4": "Feinstaub PM4",
+        "power": "Leistung",
+        "power_factor": "Leistungsfaktor",
+        "precipitation": "Niederschlag",
+        "precipitation_intensity": "Niederschlagsintensität",
+        "pressure": "Druck",
+        "radon": "Radon",
+        "reactive_energy": "Blindenergie",
+        "reactive_power": "Blindleistung",
+        "signal_strength": "Signalstärke",
+        "sound_pressure": "Schalldruck",
+        "speed": "Geschwindigkeit",
+        "sulphur_dioxide": "Schwefeldioxid",
+        "temperature": "Temperatur",
+        "temperature_delta": "Temperaturdifferenz",
+        "volatile_organic_compounds": "Flüchtige organische Verbindungen",
+        "volatile_organic_compounds_parts": "Flüchtige organische Verbindungen (Anteil)",
+        "voltage": "Spannung",
+        "volume": "Volumen",
+        "volume_flow_rate": "Volumenstrom",
+        "volume_storage": "Gespeichertes Volumen",
+        "water": "Wasser",
+        "weight": "Gewicht",
+        "wind_direction": "Windrichtung",
+        "wind_speed": "Windgeschwindigkeit"
+      }
+    },
+    "state_class": {
+      "options": {
+        "auto": "Automatisch",
+        "none": "Keine",
+        "measurement": "Messwert",
+        "measurement_angle": "Winkelmesswert",
+        "total": "Gesamtwert",
+        "total_increasing": "Fortlaufender Zähler"
+      }
+    },
     "component_count": {
       "options": {
         "auto": "Automatisch"

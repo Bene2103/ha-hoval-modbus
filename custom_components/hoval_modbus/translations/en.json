@@ -106,6 +106,12 @@
       "datapoint_missing": "This datapoint is no longer available for this operation."
     },
     "error": {
+      "invalid_icon": "Choose a valid icon, for example mdi:thermometer.",
+      "device_class_entity_mismatch": "This device class does not apply to the resulting entity type.",
+      "unit_device_class_mismatch": "Use a unit that matches the selected device class.",
+      "numeric_sensor_only": "This option is available for numeric sensors.",
+      "state_class_device_class_mismatch": "This state class does not match the device class.",
+      "unit_angle_mismatch": "Angle measurements require ° as the unit.",
       "empty_name": "Enter a datapoint name.",
       "register_span": "The datapoint extends beyond register 65535.",
       "duplicate_datapoint": "This unit ID and register are already in the workbook or configured for this gateway.",
@@ -183,7 +189,17 @@
           "address": "Register address",
           "datatype": "Data type",
           "decimals": "Decimal places",
-          "uom": "Unit of measurement"
+          "uom": "Unit of measurement",
+          "device_class": "Device class",
+          "state_class": "State class",
+          "icon": "Icon",
+          "display_precision": "Display precision"
+        },
+        "data_description": {
+          "device_class": "Automatic uses the integration default. Choose None to omit the device class.",
+          "state_class": "Numeric sensors only. Automatic keeps the integration default.",
+          "icon": "Choose an icon or clear the field for the default.",
+          "display_precision": "Optional number of decimal places shown for a numeric sensor. The decoded value is unaffected."
         }
       },
       "confirm_remove": {
@@ -205,6 +221,80 @@
     }
   },
   "selector": {
+    "device_class": {
+      "options": {
+        "auto": "Automatic",
+        "none": "None",
+        "absolute_humidity": "Absolute humidity",
+        "apparent_power": "Apparent power",
+        "aqi": "Air quality index",
+        "area": "Area",
+        "atmospheric_pressure": "Atmospheric pressure",
+        "battery": "Battery",
+        "blood_glucose_concentration": "Blood glucose concentration",
+        "carbon_dioxide": "Carbon dioxide",
+        "carbon_monoxide": "Carbon monoxide",
+        "conductivity": "Conductivity",
+        "current": "Current",
+        "data_rate": "Data rate",
+        "data_size": "Data size",
+        "distance": "Distance",
+        "duration": "Duration",
+        "energy": "Energy",
+        "energy_distance": "Energy per distance",
+        "energy_storage": "Stored energy",
+        "frequency": "Frequency",
+        "gas": "Gas",
+        "humidity": "Humidity",
+        "illuminance": "Illuminance",
+        "irradiance": "Irradiance",
+        "moisture": "Moisture",
+        "monetary": "Monetary value",
+        "nitrogen_dioxide": "Nitrogen dioxide",
+        "nitrogen_monoxide": "Nitrogen monoxide",
+        "nitrous_oxide": "Nitrous oxide",
+        "ozone": "Ozone",
+        "ph": "pH",
+        "pm1": "Particulate matter PM1",
+        "pm10": "Particulate matter PM10",
+        "pm25": "Particulate matter PM2.5",
+        "pm4": "Particulate matter PM4",
+        "power": "Power",
+        "power_factor": "Power factor",
+        "precipitation": "Precipitation",
+        "precipitation_intensity": "Precipitation intensity",
+        "pressure": "Pressure",
+        "radon": "Radon",
+        "reactive_energy": "Reactive energy",
+        "reactive_power": "Reactive power",
+        "signal_strength": "Signal strength",
+        "sound_pressure": "Sound pressure",
+        "speed": "Speed",
+        "sulphur_dioxide": "Sulphur dioxide",
+        "temperature": "Temperature",
+        "temperature_delta": "Temperature difference",
+        "volatile_organic_compounds": "Volatile organic compounds",
+        "volatile_organic_compounds_parts": "Volatile organic compounds (ratio)",
+        "voltage": "Voltage",
+        "volume": "Volume",
+        "volume_flow_rate": "Volume flow rate",
+        "volume_storage": "Stored volume",
+        "water": "Water",
+        "weight": "Weight",
+        "wind_direction": "Wind direction",
+        "wind_speed": "Wind speed"
+      }
+    },
+    "state_class": {
+      "options": {
+        "auto": "Automatic",
+        "none": "None",
+        "measurement": "Measurement",
+        "measurement_angle": "Angle measurement",
+        "total": "Total",
+        "total_increasing": "Increasing total"
+      }
+    },
     "component_count": {
       "options": {
         "auto": "Automatic"

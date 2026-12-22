@@ -30,6 +30,8 @@ from .const import (
 
 _TYPE_BITS = {"U8": 8, "S8": 8, "S16": 16, "U16": 16, "U32": 32, "S32": 32, "S64": 64, "LIST": 16}
 NUMERIC_DATATYPES = tuple(datatype for datatype in _TYPE_BITS if datatype != "LIST")
+DATAPOINT_METADATA_FIELDS = ("device_class", "state_class", "icon", "display_precision")
+NO_CLASS = "none"
 _REQUIRED = {"Register Address", "UnitId", "UnitName", "DatapointName", "TypeName", "Decimal"}
 _IDENTITY = ("FunctionGroup", "FunctionNumber", "DatapointId", "TypeName")
 _LOGGER = logging.getLogger(__name__)
@@ -118,6 +120,16 @@ class Datapoint:
     point_id: int | None = None
     uses_datatype_write_limits: bool = False
     switch_output: bool = False
+    device_class: str | None = None
+    state_class: str | None = None
+    icon: str | None = None
+    display_precision: int | None = None
+
+    @property
+    def sensor_device_class(self) -> str | None:
+        if self.datatype == "LIST" or self.device_class == NO_CLASS:
+            return None
+        return self.device_class or ("temperature" if self.uom == "°C" else None)
 
     @property
     def key(self) -> str:
@@ -441,7 +453,7 @@ def apply_datapoint_options(
         elif original is not None:
             overrides = {
                 field: fields[field]
-                for field in ("name", "datatype", "decimals", "uom")
+                for field in ("name", "datatype", "decimals", "uom", *DATAPOINT_METADATA_FIELDS)
                 if field in fields
             }
             if overrides.get("datatype", original.datatype) != original.datatype:

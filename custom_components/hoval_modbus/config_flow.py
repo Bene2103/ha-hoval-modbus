@@ -1,17 +1,27 @@
 """Configure a Hoval TopTronic E Modbus TCP gateway."""
 
 from pathlib import Path
+import re
 from zipfile import BadZipFile
 
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.components.number.const import DEVICE_CLASS_UNITS as NUMBER_CLASS_UNITS, NumberDeviceClass
+from homeassistant.components.sensor.const import (
+    DEVICE_CLASS_STATE_CLASSES,
+    DEVICE_CLASS_UNITS as SENSOR_CLASS_UNITS,
+    SensorDeviceClass,
+    SensorStateClass,
+)
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import SelectSelector
+from homeassistant.helpers.selector import IconSelector, SelectSelector
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .catalog import Datapoint, NUMERIC_DATATYPES, installation_modules, load_catalog
+from .catalog import (
+    DATAPOINT_METADATA_FIELDS, NO_CLASS, Datapoint, NUMERIC_DATATYPES, installation_modules, load_catalog,
+)
 from .const import (
     CATALOG_FILENAME,
     COMPONENT_COUNTS,
@@ -39,6 +49,10 @@ _UNIT_ID_FIELDS = {
     module: f"unit_ids_{module.lower()}" for module in ("WEZ", *EXTRA_MODULES)
 }
 _DATAPOINT_MODULES = ("WEZ", "BM", *EXTRA_MODULES)
+_AUTO_CLASS = "auto"
+_NUMERIC_SENSOR_CLASSES = {value.value for value in SensorDeviceClass} - {"date", "enum", "timestamp", "uptime"}
+_NUMBER_CLASSES = {value.value for value in NumberDeviceClass}
+_STATE_CLASSES = [value.value for value in SensorStateClass]
 _MODULE_LABELS = {
     "SOL": ("Solar thermal (SOL)", "Solarthermie (SOL)"),
     "FW": ("District heating controller (FW)", "Fernwärmeregler (FW)"),
@@ -123,6 +137,34 @@ def discovery_settings(user_input: dict) -> dict:
     }
     counts = {key: user_input[key] for key in COMPONENT_COUNTS if key in user_input}
     return {**counts, CONF_UNIT_IDS: unit_ids}
+
+
+def _metadata_errors(point: Datapoint, source: Datapoint | None) -> dict[str, str]:
+    """Validate metadata against the entity platform inferred from the datapoint."""
+    errors = {}
+    if point.icon and not re.fullmatch(r"[a-z0-9_-]+:[a-z0-9_-]+", point.icon):
+        errors["icon"] = "invalid_icon"
+    numeric = point.datatype != "LIST" and not (source and source.switch_output)
+    number = numeric and source is not None and source.write_range is not None
+    sensor = numeric and not number
+    if point.device_class not in (None, NO_CLASS):
+        allowed = _NUMBER_CLASSES if number else _NUMERIC_SENSOR_CLASSES if sensor else ()
+        unit_map = NUMBER_CLASS_UNITS if number else SENSOR_CLASS_UNITS
+        if point.device_class not in allowed:
+            errors["device_class"] = "device_class_entity_mismatch"
+        elif point.device_class in unit_map and (point.uom or None) not in unit_map[point.device_class]:
+            errors["uom"] = "unit_device_class_mismatch"
+    if point.state_class not in (None, NO_CLASS):
+        allowed = DEVICE_CLASS_STATE_CLASSES.get(point.sensor_device_class)
+        if not sensor:
+            errors["state_class"] = "numeric_sensor_only"
+        elif allowed is not None and point.state_class not in allowed:
+            errors["state_class"] = "state_class_device_class_mismatch"
+        elif point.state_class == "measurement_angle" and point.uom != "°":
+            errors["uom"] = "unit_angle_mismatch"
+    if point.display_precision is not None and not sensor:
+        errors["display_precision"] = "numeric_sensor_only"
+    return errors
 
 
 class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -266,11 +308,20 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
                 "datatype": user_input["datatype"],
                 "decimals": user_input["decimals"],
                 "uom": user_input.get("uom", "").strip(),
+                "icon": (user_input.get("icon") or "").strip() or None,
+                "display_precision": user_input.get("display_precision"),
             }
+            for field in ("device_class", "state_class"):
+                choice = user_input.get(field)
+                fields[field] = None if choice == _AUTO_CLASS else choice
             point = Datapoint(
                 user_input["unit"], user_input["address"], user_input.get("module", module), **fields,
             )
             moving = original is not None and point.key != original.key
+            source = gateway.workbook_points.get(point.key) if not manual_module and not moving else None
+            if source and source.datatype != point.datatype:
+                source = None
+            errors.update(_metadata_errors(point, source))
             if not point.name:
                 errors["name"] = "empty_name"
             if point.address + point.words > 65536:
@@ -298,6 +349,14 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
                 "options": list(_DATAPOINT_MODULES), "mode": "dropdown",
             }),
         } if manual_module else {}
+        device_classes = SelectSelector({
+            "translation_key": "device_class", "mode": "dropdown",
+            "options": [_AUTO_CLASS, NO_CLASS, *sorted(_NUMERIC_SENSOR_CLASSES | _NUMBER_CLASSES)],
+        })
+        state_classes = SelectSelector({
+            "translation_key": "state_class", "mode": "dropdown",
+            "options": [_AUTO_CLASS, NO_CLASS, *_STATE_CLASSES],
+        })
         schema = self.add_suggested_values_to_schema(vol.Schema({
             vol.Required("name"): str,
             **module_field,
@@ -312,8 +371,13 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Coerce(int), vol.Range(min=0, max=9),
             ),
             vol.Optional("uom"): str,
+            vol.Required("device_class", default=(original and original.device_class) or _AUTO_CLASS): device_classes,
+            vol.Required("state_class", default=(original and original.state_class) or _AUTO_CLASS): state_classes,
+            vol.Optional("icon"): IconSelector(),
+            vol.Optional("display_precision"): vol.All(vol.Coerce(int), vol.Range(min=0, max=9)),
         }), user_input or ({
             "name": original.name, "address": original.address, "uom": original.uom,
+            **{field: getattr(original, field) for field in DATAPOINT_METADATA_FIELDS if getattr(original, field) is not None},
         } if original else {}))
         return self.async_show_form(step_id="datapoint_details", data_schema=schema, errors=errors)
 

@@ -1,6 +1,7 @@
 """Writable numeric Hoval datapoints."""
 
 from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number.const import NumberDeviceClass
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
@@ -37,6 +38,8 @@ class HovalNumber(HovalEntity, NumberEntity):
         self._attr_native_min_value = minimum / scale
         self._attr_native_max_value = maximum / scale
         self._attr_native_step = step / scale
+        if self.point.device_class in NumberDeviceClass:
+            self._attr_device_class = NumberDeviceClass(self.point.device_class)
         if self.point.uom and len(self.point.uom) <= 32:
             # Keep the workbook's unit so the frontend applies the native step.
             self._attr_native_unit_of_measurement = self.point.uom

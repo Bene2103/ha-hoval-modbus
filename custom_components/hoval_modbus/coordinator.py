@@ -85,6 +85,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         )
         self.points = {}
         self.configured_points = {}
+        self.workbook_points: dict[str, Datapoint] = {}
         self.workbook_keys: set[str] = set()
         self.managed_keys: set[str] = set()
         self.installation = {**entry.data, **entry.options}
@@ -134,6 +135,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
         except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException) as err:
             raise UpdateFailed(f"Cannot load {CATALOG_FILENAME}: {err}") from err
         workbook_points = filter_catalog(catalog, self.installation)
+        self.workbook_points = workbook_points
         self.workbook_keys = set(catalog)
         self.configured_points, self.points = apply_datapoint_options(workbook_points, self.installation)
         self.managed_keys = self.points.keys() & self.installation.get(CONF_DATAPOINT_OVERRIDES, {}).keys()

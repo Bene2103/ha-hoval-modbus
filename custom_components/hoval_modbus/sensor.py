@@ -1,11 +1,12 @@
 """Provide sensor entities as Hoval data points are discovered."""
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import EntityCategory, PERCENTAGE, UnitOfTemperature
+from homeassistant.const import EntityCategory, PERCENTAGE
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .catalog import NO_CLASS
 from .const import DOMAIN
 from .entity import HovalEntity, add_discovered_entities
 
@@ -91,11 +92,18 @@ class HovalSensor(HovalEntity, SensorEntity):
         super().__init__(coordinator, entry, key)
         point = self.point
         self._attr_extra_state_attributes = self._dashboard_attributes(entry)
-        if point.datatype != "LIST" and point.uom and len(point.uom) <= 32:
-            self._attr_native_unit_of_measurement = point.uom
-            if point.uom == UnitOfTemperature.CELSIUS:
-                self._attr_device_class = SensorDeviceClass.TEMPERATURE
+        if point.datatype != "LIST":
+            if point.uom and len(point.uom) <= 32:
+                self._attr_native_unit_of_measurement = point.uom
+            device_class = point.sensor_device_class
+            if device_class is not None:
+                self._attr_device_class = SensorDeviceClass(device_class)
+            if point.state_class not in (None, NO_CLASS):
+                self._attr_state_class = SensorStateClass(point.state_class)
+            elif point.state_class is None and device_class == SensorDeviceClass.TEMPERATURE:
                 self._attr_state_class = SensorStateClass.MEASUREMENT
+            if point.display_precision is not None:
+                self._attr_suggested_display_precision = point.display_precision
 
     @property
     def native_value(self) -> int | float | str | None:

@@ -32,6 +32,7 @@ class HovalEntity(CoordinatorEntity):
         self._key = key
         self.point = point = coordinator.points[key]
         self._attr_name = point.name
+        self._attr_icon = point.icon
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry.entry_id}_{point.unit}")},
