@@ -103,6 +103,7 @@
   },
   "options": {
     "abort": {
+      "datapoints_changed": "Die ausgewählten Datenpunkte wurden zwischenzeitlich geändert. Öffne die Konfiguration erneut.",
       "datapoint_missing": "Dieser Datenpunkt ist für diese Aktion nicht mehr verfügbar."
     },
     "error": {
@@ -160,7 +161,7 @@
           "bulk_datapoints": "Mehrere Datenpunkte verwalten",
           "installation": "Anlageneinstellungen",
           "add_datapoint": "Datenpunkt hinzufügen",
-          "edit_datapoint": "Datenpunkt bearbeiten",
+          "edit_datapoint": "Datenpunkte bearbeiten",
           "remove_datapoint": "Datenpunkt entfernen",
           "restore_datapoint": "Datenpunkt wiederherstellen"
         }
@@ -199,10 +200,40 @@
         }
       },
       "edit_datapoint": {
-        "title": "Datenpunkt bearbeiten",
-        "description": "Wähle einen Datenpunkt anhand von Name, Modul, Unit-ID und Registeradresse.",
+        "title": "Datenpunkte bearbeiten",
+        "description": "Hake die Datenpunkte an, die du bearbeiten möchtest. Anschließend öffnet sich für jeden ausgewählten Datenpunkt ein Formular. Gespeichert wird nach dem letzten Formular.",
         "data": {
-          "datapoint": "Datenpunkt"
+          "datapoints": "Datenpunkte"
+        }
+      },
+      "datapoint_group": {
+        "title": "Nach Modul und Unit-ID filtern",
+        "description": "Wähle ein Modul mit Unit-ID oder zeige alle Datenpunkte an.",
+        "data": {
+          "group": "Modul und Unit-ID"
+        }
+      },
+      "datapoint_edit_details": {
+        "title": "Datenpunkt {current} von {total} bearbeiten",
+        "description": "Bearbeite {datapoint}. Die Änderungen werden nach dem letzten Formular gespeichert.\n\nNeue Datenpunkte und Datenpunkte mit geänderter Unit-ID oder Registeradresse sind nur lesbar. Beim Verschieben wird die alte Adresse aus der Abfrage entfernt.",
+        "data": {
+          "name": "Name",
+          "module": "Modul",
+          "unit": "Unit-ID",
+          "address": "Registeradresse",
+          "datatype": "Datentyp",
+          "decimals": "Nachkommastellen",
+          "uom": "Maßeinheit",
+          "device_class": "Geräteklasse",
+          "state_class": "Zustandsklasse",
+          "icon": "Symbol",
+          "display_precision": "Anzeigegenauigkeit"
+        },
+        "data_description": {
+          "device_class": "Automatisch verwendet die Voreinstellung der Integration. Mit Keine bleibt die Geräteklasse leer.",
+          "state_class": "Für numerische Sensoren. Automatisch verwendet die Voreinstellung der Integration.",
+          "icon": "Wähle ein Symbol oder leere das Feld für das Standardsymbol.",
+          "display_precision": "Optionale Anzahl der angezeigten Nachkommastellen bei numerischen Sensoren. Der ausgelesene Wert bleibt unverändert."
         }
       },
       "remove_datapoint": {
@@ -261,6 +292,11 @@
     }
   },
   "selector": {
+    "datapoint_group": {
+      "options": {
+        "all": "Alle Module und Unit-IDs"
+      }
+    },
     "device_class": {
       "options": {
         "auto": "Automatisch",

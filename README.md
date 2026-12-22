@@ -49,7 +49,9 @@ type: custom:hoval-dashboard-card
 
 The default layout is a hydraulic schematic with supply and return lines between the available sections. The **Compact** layout uses the equipment illustrations, and **Tiles** shows the readings without the schematic. The card adds the heat pump, storage, solar thermal and heating-circuit readings as the integration discovers them. Select a gateway when there are several, or select a reading to open its Home Assistant entity.
 
-Use the visual card editor to choose the layout, columns, colors, area order and visible readings. The optional 24-hour timeline uses the recorded history of the operating-mode entity. It appears when Home Assistant has history for that entity.
+Use the visual card editor to choose the layout, columns, colors, area order and visible readings. Under **Heat pump status and history**, choose the entity that supplies the live status and the optional 24-hour timeline. **Automatic** uses the Hoval operating status when available and falls back to the operating mode on installations that do not expose it. The timeline appears when Home Assistant has recorded history for the selected entity. If a Hoval status register returns numeric codes, you can select a template sensor that translates the codes for your installation.
+
+In YAML, set `status_entity` to the entity ID to override the automatic selection.
 
 You can also configure the card in YAML:
 
@@ -97,7 +99,7 @@ Both cards support `background` and `text`. The system overview also supports `p
 
 ### Manage individual datapoints
 
-Open **Settings → Devices & services → Hoval TopTronic E Modbus → Configure** to add, edit, remove or restore a datapoint for that gateway. Use the searchable list to identify workbook entries by their name, module, unit ID and register address.
+Open **Settings → Devices & services → Hoval TopTronic E Modbus → Configure** to add, edit, remove or restore a datapoint for that gateway. Under **Edit datapoints**, check every datapoint you want to edit, then work through their forms in order. The gateway saves the changes after the last form. When multiple module and unit ID combinations are available, you can filter the checklist to one combination or show them all.
 
 When adding or editing a datapoint, you can pick an icon and set a device class compatible with the entity. Numeric sensors also support a state class and an optional display precision. Select **Automatic** to use the integration's class defaults.
 
@@ -107,8 +109,8 @@ Edits and exclusions are saved in Home Assistant. The integration stops scanning
 
 Open **Configure → Manage multiple datapoints** on the gateway:
 
-- **Add from the workbook** selects several eligible registers from the configured installation and restores any excluded datapoints you select. The selected datapoints join normal polling after reload, without a full scan.
-- **Remove multiple datapoints** excludes the selected registers from polling and future full scans. You can restore them later from the same menu.
+- **Add from the workbook** lets you check eligible registers from the configured installation and restore any excluded datapoints you check. The selected datapoints join normal polling after reload, without a full scan.
+- **Remove multiple datapoints** lets you check which registers to exclude from polling and future full scans. You can restore them later from the same menu.
 - **Paste CSV or Excel rows** adds new read-only registers. Paste the following columns in order, including the header. Commas, semicolons, and tabs are accepted. Leave the last cell empty if the datapoint has no unit of measurement. An invalid row or a duplicate unit ID and register prevents the entire import from being saved.
 
 ```csv

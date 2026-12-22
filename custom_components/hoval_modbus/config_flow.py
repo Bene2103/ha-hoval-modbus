@@ -56,6 +56,7 @@ _NUMERIC_SENSOR_CLASSES = {value.value for value in SensorDeviceClass} - {"date"
 _NUMBER_CLASSES = {value.value for value in NumberDeviceClass}
 _STATE_CLASSES = [value.value for value in SensorStateClass]
 _IMPORT_COLUMNS = ("name", "module", "unit", "address", "datatype", "decimals", "uom")
+_ALL_DATAPOINT_GROUPS = "all"
 _MODULE_LABELS = {
     "SOL": ("Solar thermal (SOL)", "Solarthermie (SOL)"),
     "FW": ("District heating controller (FW)", "Fernwärmeregler (FW)"),
@@ -327,12 +328,20 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         return f"{point.name} · {point.module} · {point.unit}:{point.address}"
 
     async def async_step_edit_datapoint(self, user_input=None):
-        if user_input is None:
-            return self._select_datapoint("edit_datapoint", self.config_entry.runtime_data.points)
-        self._selected_key = user_input["datapoint"]
+        points = self._points_in_datapoint_group(self.config_entry.runtime_data.points)
+        selected = set((user_input or {}).get("datapoints", ()))
+        errors = self._bulk_selection_errors(user_input, selected, points)
+        if user_input is None or errors:
+            return self._select_datapoint("edit_datapoint", points, multiple=True, errors=errors)
+        self._edit_keys = [point.key for point in self._ordered_points(points) if point.key in selected]
+        self._edit_originals = {key: points[key] for key in self._edit_keys}
+        self._pending_edits = {}
+        self._selected_key = self._edit_keys[0]
         return await self.async_step_datapoint_details()
 
     async def async_step_add_datapoint(self, user_input=None):
+        self._edit_keys = []
+        self._pending_edits = {}
         self._selected_key = None
         return await self.async_step_datapoint_details(user_input)
 
@@ -375,6 +384,7 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
                 errors["address"] = "register_span"
             if point.key != self._selected_key and (
                 point.key in gateway.workbook_keys or point.key in gateway.configured_points
+                or point.key in self._pending_edits
             ):
                 errors["address"] = "duplicate_datapoint"
             if point.datatype == "LIST" and moving:
@@ -382,13 +392,29 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
             if not errors:
                 options = self.config_entry.options
                 overrides = dict(options.get(CONF_DATAPOINT_OVERRIDES, {}))
-                excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
-                if moving:
-                    excluded.add(original.key)
                 previous = overrides.get(point.key, {})
                 if original is None or moving or "module" in previous:
                     fields["module"] = point.module
-                overrides[point.key] = fields
+                self._pending_edits[point.key] = (self._selected_key, fields)
+                if len(self._pending_edits) < len(self._edit_keys):
+                    self._selected_key = self._edit_keys[len(self._pending_edits)]
+                    return await self.async_step_datapoint_details()
+                if self._edit_keys and any(
+                    gateway.points.get(key) != original for key, original in self._edit_originals.items()
+                ):
+                    return self.async_abort(reason="datapoints_changed")
+                excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
+                if any(
+                    old_key is not None and key != old_key and (
+                        key in gateway.workbook_keys or key in gateway.configured_points or key in overrides
+                    )
+                    for key, (old_key, _) in self._pending_edits.items()
+                ):
+                    return self.async_abort(reason="datapoints_changed")
+                for key, (old_key, definition) in self._pending_edits.items():
+                    if old_key is not None and key != old_key:
+                        excluded.add(old_key)
+                    overrides[key] = definition
                 return self._save_datapoint_options(overrides, excluded)
 
         module_field = {
@@ -426,7 +452,20 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
             "name": original.name, "address": original.address, "uom": original.uom,
             **{field: getattr(original, field) for field in DATAPOINT_METADATA_FIELDS if getattr(original, field) is not None},
         } if original else {}))
-        return self.async_show_form(step_id="datapoint_details", data_schema=schema, errors=errors)
+        editing = bool(self._edit_keys)
+        return self.async_show_form(
+            step_id="datapoint_edit_details" if editing else "datapoint_details",
+            data_schema=schema, errors=errors,
+            last_step=not editing or len(self._pending_edits) + 1 == len(self._edit_keys),
+            description_placeholders={
+                "current": str(len(self._pending_edits) + 1),
+                "total": str(len(self._edit_keys)),
+                "datapoint": self._point_label(original) if original else "",
+            },
+        )
+
+    async def async_step_datapoint_edit_details(self, user_input=None):
+        return await self.async_step_datapoint_details(user_input)
 
     async def async_step_remove_datapoint(self, user_input=None):
         if user_input is None:
@@ -474,14 +513,14 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
 
     async def async_step_bulk_add(self, user_input=None):
         gateway = self.config_entry.runtime_data
-        candidates = {
+        candidates = self._points_in_datapoint_group({
             key: point for key, point in gateway.configured_points.items() if key not in gateway.found
-        }
+        })
         selected = set((user_input or {}).get("datapoints", ()))
         options = self.config_entry.options
         overrides = dict(options.get(CONF_DATAPOINT_OVERRIDES, {}))
         excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
-        if selected and selected <= gateway.configured_points.keys():
+        if selected and selected <= self._points_in_datapoint_group(gateway.configured_points).keys():
             for key in selected:
                 overrides.setdefault(key, {})
             return self._save_datapoint_options(overrides, excluded - selected)
@@ -491,7 +530,7 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         )
 
     async def async_step_bulk_remove(self, user_input=None):
-        points = self.config_entry.runtime_data.points
+        points = self._points_in_datapoint_group(self.config_entry.runtime_data.points)
         selected = set((user_input or {}).get("datapoints", ()))
         errors = self._bulk_selection_errors(user_input, selected, points)
         if user_input is not None and not errors:
@@ -534,22 +573,71 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
             return {"datapoints": "datapoints_changed"}
         return {}
 
+    @staticmethod
+    def _ordered_points(points):
+        return sorted(points.values(), key=lambda point: (point.module, point.unit, point.address))
+
+    @staticmethod
+    def _datapoint_group(point):
+        return f"{point.module}:{point.unit}"
+
+    def _points_in_datapoint_group(self, points):
+        group = getattr(self, "_selected_datapoint_group", _ALL_DATAPOINT_GROUPS)
+        if group == _ALL_DATAPOINT_GROUPS:
+            return points
+        return {key: point for key, point in points.items() if self._datapoint_group(point) == group}
+
+    async def async_step_datapoint_group(self, user_input=None):
+        if user_input is not None:
+            self._selected_datapoint_group = user_input["group"]
+            steps = {
+                "edit_datapoint": self.async_step_edit_datapoint,
+                "bulk_add": self.async_step_bulk_add,
+                "bulk_remove": self.async_step_bulk_remove,
+            }
+            return await steps[self._group_selection_step]()
+        return self._show_datapoint_group_form()
+
+    def _show_datapoint_group_form(self):
+        return self.async_show_form(
+            step_id="datapoint_group", last_step=False,
+            data_schema=vol.Schema({
+                vol.Required("group", default=_ALL_DATAPOINT_GROUPS): SelectSelector({
+                    "mode": "dropdown", "translation_key": "datapoint_group",
+                    "options": [
+                        {"value": _ALL_DATAPOINT_GROUPS, "label": "All modules and unit IDs"},
+                        *self._datapoint_group_options,
+                    ],
+                }),
+            }),
+        )
+
     def _select_datapoint(self, step_id, points, *, multiple=False, confirm=False, errors=None):
         if not points:
             return self.async_abort(reason="datapoint_missing")
+        ordered = self._ordered_points(points)
+        if multiple and not hasattr(self, "_selected_datapoint_group"):
+            groups = {
+                self._datapoint_group(point): f"{point.module} · Unit ID {point.unit}"
+                for point in ordered
+            }
+            if len(groups) > 1:
+                self._group_selection_step = step_id
+                self._datapoint_group_options = [{"value": key, "label": label} for key, label in groups.items()]
+                return self._show_datapoint_group_form()
         field = "datapoints" if multiple else "datapoint"
         confirmation = {vol.Required("confirm", default=False): bool} if confirm else {}
         return self.async_show_form(step_id=step_id, data_schema=vol.Schema({
             vol.Required(field): SelectSelector({
-                "mode": "dropdown",
+                "mode": "list" if multiple else "dropdown",
                 "multiple": multiple,
                 "options": [
                     {"value": point.key, "label": self._point_label(point)}
-                    for point in sorted(points.values(), key=lambda point: (point.unit, point.address))
+                    for point in ordered
                 ],
             }),
             **confirmation,
-        }), errors=errors)
+        }), errors=errors, last_step=step_id != "edit_datapoint")
 
     def _save_datapoint_options(self, overrides, excluded):
         return self.async_create_entry(title="", data={

@@ -74,6 +74,7 @@ _DASHBOARD_POINTS = {
     ("HKW", 1, 1002): "flow_target",
     ("FW", 1, 1002): "flow_target",
     ("WEZ", 60, 17): "generator",
+    ("WEZ", 60, 34): "status",
     ("WEZ", 10, 1007): "target",
     ("WEZ", 10, 9075): "operation",
     ("WEZ", 10, 23002): "electric_power",

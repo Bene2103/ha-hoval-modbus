@@ -103,6 +103,7 @@
   },
   "options": {
     "abort": {
+      "datapoints_changed": "The selected datapoints changed while editing. Open the configuration again.",
       "datapoint_missing": "This datapoint is no longer available for this operation."
     },
     "error": {
@@ -160,7 +161,7 @@
           "bulk_datapoints": "Manage multiple datapoints",
           "installation": "Installation settings",
           "add_datapoint": "Add datapoint",
-          "edit_datapoint": "Edit datapoint",
+          "edit_datapoint": "Edit datapoints",
           "remove_datapoint": "Remove datapoint",
           "restore_datapoint": "Restore datapoint"
         }
@@ -199,10 +200,40 @@
         }
       },
       "edit_datapoint": {
-        "title": "Edit datapoint",
-        "description": "Choose a datapoint by name, module, unit ID and register address.",
+        "title": "Edit datapoints",
+        "description": "Check the datapoints you want to edit. A form opens for each selected datapoint. Changes are saved after the last form.",
         "data": {
-          "datapoint": "Datapoint"
+          "datapoints": "Datapoints"
+        }
+      },
+      "datapoint_group": {
+        "title": "Filter by module and unit ID",
+        "description": "Choose a module and unit ID or show all datapoints.",
+        "data": {
+          "group": "Module and unit ID"
+        }
+      },
+      "datapoint_edit_details": {
+        "title": "Edit datapoint {current} of {total}",
+        "description": "Edit {datapoint}. Changes are saved after the last form.\n\nNew datapoints and datapoints moved to another unit ID or register are read-only. Moving a datapoint also removes the old address from polling.",
+        "data": {
+          "name": "Name",
+          "module": "Module",
+          "unit": "Unit ID",
+          "address": "Register address",
+          "datatype": "Data type",
+          "decimals": "Decimal places",
+          "uom": "Unit of measurement",
+          "device_class": "Device class",
+          "state_class": "State class",
+          "icon": "Icon",
+          "display_precision": "Display precision"
+        },
+        "data_description": {
+          "device_class": "Automatic uses the integration default. Choose None to omit the device class.",
+          "state_class": "Numeric sensors only. Automatic keeps the integration default.",
+          "icon": "Choose an icon or clear the field for the default.",
+          "display_precision": "Optional number of decimal places shown for a numeric sensor. The decoded value is unaffected."
         }
       },
       "remove_datapoint": {
@@ -261,6 +292,11 @@
     }
   },
   "selector": {
+    "datapoint_group": {
+      "options": {
+        "all": "All modules and unit IDs"
+      }
+    },
     "device_class": {
       "options": {
         "auto": "Automatic",
