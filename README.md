@@ -71,6 +71,27 @@ entities:
 
 Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric identifiers such as `room` for all heating circuits or `flow-2` for a single circuit. The optional `entities` mapping replaces detected readings or adds a metric from another Home Assistant entity. If your browser still shows the previous card after an update, reload it. If needed, append `?v=0.2.7` to the dashboard resource URL once.
 
+### Show Hoval Status WEZ in the 24-hour timeline
+
+1. Copy the supplied [template.yaml](template.yaml) into your Home Assistant configuration directory, next to `configuration.yaml`. The file defines German status labels for the heat generator, heating circuit 1, and domestic hot water controller. If your source entities have different IDs, update the three `states('sensor.…')` references in the template file.
+2. If you have no `template:` entry in `configuration.yaml`, add this at the top level. If you already have one, append the sensor block to the existing template list or its included file. Keep a single top-level `template:` key. [Home Assistant configuration includes](https://www.home-assistant.io/docs/configuration/splitting_configuration/)
+
+   ```yaml
+   template: !include template.yaml
+   ```
+
+3. Restart Home Assistant when adding the `template:` entry for the first time. When updating an existing template configuration, you can run **Reload template entities** (`template.reload`). [Home Assistant template reload](https://www.home-assistant.io/integrations/template/#action-reload-template-entities)
+4. Open your dashboard in edit mode and edit the **Hoval TopTronic E** card. Under **Heat pump status and history** (**Wärmepumpenstatus und Verlauf**), select **Hoval Status WEZ** in the **Heat pump status entity** field. Enable **Show 24-hour history** (**24-Stunden-Verlauf anzeigen**) and save.
+
+For a YAML-configured card, add these settings to the existing card. Use the entity ID shown in Home Assistant if it differs from the example.
+
+```yaml
+status_entity: sensor.hoval_status_wez
+history: true
+```
+
+The timeline fills as Home Assistant records the template sensor. A newly created sensor has no earlier history to display.
+
 ### Heating curve card
 
 The same dashboard resource also registers **Hoval Heating Curve**. Add it as a separate card from the picker or use `type: custom:hoval-heating-curve-card` in YAML. If you only want this card, you can register `/hoval_modbus/hoval-heating-curve-card.js` as a JavaScript module instead.
