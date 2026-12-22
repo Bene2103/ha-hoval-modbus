@@ -106,6 +106,12 @@
       "datapoint_missing": "This datapoint is no longer available for this operation."
     },
     "error": {
+      "select_datapoints": "Select at least one datapoint.",
+      "datapoints_changed": "The available datapoints changed. Check the selection and submit again.",
+      "import_header": "Use these column headers in order. name, module, unit, address, datatype, decimals, uom.",
+      "import_row": "Check line {line}. Use a name, a Hoval module code, a valid unit ID and register address, a numeric data type, and 0–9 decimal places. The unit of measurement may be empty.",
+      "import_duplicate": "Line {line} repeats an address from this import or a unit ID and register already in the workbook or gateway configuration.",
+      "import_empty": "Add at least one datapoint below the header.",
       "invalid_icon": "Choose a valid icon, for example mdi:thermometer.",
       "device_class_entity_mismatch": "This device class does not apply to the resulting entity type.",
       "unit_device_class_mismatch": "Use a unit that matches the selected device class.",
@@ -151,11 +157,45 @@
       "init": {
         "title": "Hoval configuration",
         "menu_options": {
+          "bulk_datapoints": "Manage multiple datapoints",
           "installation": "Installation settings",
           "add_datapoint": "Add datapoint",
           "edit_datapoint": "Edit datapoint",
           "remove_datapoint": "Remove datapoint",
           "restore_datapoint": "Restore datapoint"
+        }
+      },
+      "bulk_datapoints": {
+        "title": "Manage multiple datapoints",
+        "menu_options": {
+          "bulk_add": "Add from the workbook",
+          "bulk_import": "Paste CSV or Excel rows",
+          "bulk_remove": "Remove multiple datapoints"
+        }
+      },
+      "bulk_add": {
+        "title": "Add from the workbook",
+        "description": "Select workbook datapoints that have yet to be discovered or datapoints you want to restore. The integration will poll the selected addresses after reloading.",
+        "submit": "Add selected",
+        "data": {
+          "datapoints": "Datapoints"
+        }
+      },
+      "bulk_remove": {
+        "title": "Remove multiple datapoints",
+        "description": "Select the datapoints to exclude and confirm removal. They stay excluded during full scans and can be restored later.",
+        "submit": "Remove selected",
+        "data": {
+          "datapoints": "Datapoints",
+          "confirm": "Remove the selected datapoints"
+        }
+      },
+      "bulk_import": {
+        "title": "Paste CSV or Excel rows",
+        "description": "Paste CSV or tab-separated rows copied from Excel, including the header. Use commas, semicolons, or tabs between columns. New datapoints are read-only.\n\n`name,module,unit,address,datatype,decimals,uom`",
+        "submit": "Import datapoints",
+        "data": {
+          "csv": "CSV or Excel rows"
         }
       },
       "edit_datapoint": {

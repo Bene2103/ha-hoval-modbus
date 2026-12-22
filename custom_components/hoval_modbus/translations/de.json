@@ -106,6 +106,12 @@
       "datapoint_missing": "Dieser Datenpunkt ist für diese Aktion nicht mehr verfügbar."
     },
     "error": {
+      "select_datapoints": "Wähle mindestens einen Datenpunkt aus.",
+      "datapoints_changed": "Die verfügbaren Datenpunkte haben sich geändert. Prüfe die Auswahl und sende sie erneut ab.",
+      "import_header": "Verwende diese Spaltenüberschriften in der angegebenen Reihenfolge. name, module, unit, address, datatype, decimals, uom.",
+      "import_row": "Prüfe Zeile {line}. Gib einen Namen, ein Hoval-Modulkürzel, eine gültige Unit-ID und Registeradresse, einen numerischen Datentyp und 0–9 Nachkommastellen an. Die Maßeinheit darf leer bleiben.",
+      "import_duplicate": "Zeile {line} enthält eine Kombination aus Unit-ID und Register, die im Import, in der Excel-Liste oder in der Gateway-Konfiguration bereits vorkommt.",
+      "import_empty": "Füge mindestens einen Datenpunkt unter der Kopfzeile ein.",
       "invalid_icon": "Wähle ein gültiges Symbol, zum Beispiel mdi:thermometer.",
       "device_class_entity_mismatch": "Diese Geräteklasse passt nicht zum resultierenden Entitätstyp.",
       "unit_device_class_mismatch": "Verwende eine Maßeinheit, die zur Geräteklasse passt.",
@@ -151,11 +157,45 @@
       "init": {
         "title": "Hoval konfigurieren",
         "menu_options": {
+          "bulk_datapoints": "Mehrere Datenpunkte verwalten",
           "installation": "Anlageneinstellungen",
           "add_datapoint": "Datenpunkt hinzufügen",
           "edit_datapoint": "Datenpunkt bearbeiten",
           "remove_datapoint": "Datenpunkt entfernen",
           "restore_datapoint": "Datenpunkt wiederherstellen"
+        }
+      },
+      "bulk_datapoints": {
+        "title": "Mehrere Datenpunkte verwalten",
+        "menu_options": {
+          "bulk_add": "Aus der Excel-Liste hinzufügen",
+          "bulk_import": "CSV- oder Excel-Zeilen einfügen",
+          "bulk_remove": "Mehrere Datenpunkte entfernen"
+        }
+      },
+      "bulk_add": {
+        "title": "Aus der Excel-Liste hinzufügen",
+        "description": "Wähle noch nicht erkannte Datenpunkte aus der Excel-Liste oder entfernte Datenpunkte zum Wiederherstellen. Die Integration liest die ausgewählten Adressen nach dem Neuladen aus.",
+        "submit": "Auswahl hinzufügen",
+        "data": {
+          "datapoints": "Datenpunkte"
+        }
+      },
+      "bulk_remove": {
+        "title": "Mehrere Datenpunkte entfernen",
+        "description": "Wähle die Datenpunkte aus und bestätige das Entfernen. Sie bleiben bei Vollscans ausgeschlossen und lassen sich später wiederherstellen.",
+        "submit": "Auswahl entfernen",
+        "data": {
+          "datapoints": "Datenpunkte",
+          "confirm": "Ausgewählte Datenpunkte entfernen"
+        }
+      },
+      "bulk_import": {
+        "title": "CSV- oder Excel-Zeilen einfügen",
+        "description": "Füge CSV-Daten oder tabulatorgetrennte Zeilen aus Excel samt Kopfzeile ein. Trenne die Spalten durch Kommas, Semikolons oder Tabulatoren. Neue Datenpunkte sind nur lesbar.\n\n`name,module,unit,address,datatype,decimals,uom`",
+        "submit": "Datenpunkte importieren",
+        "data": {
+          "csv": "CSV- oder Excel-Zeilen"
         }
       },
       "edit_datapoint": {

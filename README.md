@@ -103,6 +103,22 @@ When adding or editing a datapoint, you can pick an icon and set a device class 
 
 Edits and exclusions are saved in Home Assistant. The integration stops scanning and polling removed addresses. Restoring a datapoint reuses its previous entity ID where Home Assistant still has the registry entry. Newly added datapoints and datapoints moved to a different address are read-only and join normal polling immediately after the integration reloads. A move creates an entity for the new address. The original workbook stays intact.
 
+### Manage multiple datapoints
+
+Open **Configure → Manage multiple datapoints** on the gateway:
+
+- **Add from the workbook** selects several eligible registers from the configured installation and restores any excluded datapoints you select. The selected datapoints join normal polling after reload, without a full scan.
+- **Remove multiple datapoints** excludes the selected registers from polling and future full scans. You can restore them later from the same menu.
+- **Paste CSV or Excel rows** adds new read-only registers. Paste the following columns in order, including the header. Commas, semicolons, and tabs are accepted. Leave the last cell empty if the datapoint has no unit of measurement. An invalid row or a duplicate unit ID and register prevents the entire import from being saved.
+
+```csv
+name,module,unit,address,datatype,decimals,uom
+Custom temperature,WEZ,1,1234,S16,1,°C
+Custom runtime,WEZ,1,1235,U32,0,h
+```
+
+Replace the example addresses with the registers documented for your system.
+
 Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
 
 After a restart or configuration reload, the integration refreshes previously discovered datapoints before starting discovery. An interrupted scan resumes from its last checkpoint when the configuration is unchanged. Removing module groups keeps a completed scan for the remaining modules. Changes to the workbook or to the addresses or circuits being checked can start a new scan.

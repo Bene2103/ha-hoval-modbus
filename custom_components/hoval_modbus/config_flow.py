@@ -1,5 +1,7 @@
 """Configure a Hoval TopTronic E Modbus TCP gateway."""
 
+import csv
+from io import StringIO
 from pathlib import Path
 import re
 from zipfile import BadZipFile
@@ -16,7 +18,7 @@ from homeassistant.components.sensor.const import (
 )
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.helpers.selector import IconSelector, SelectSelector
+from homeassistant.helpers.selector import IconSelector, SelectSelector, TextSelector
 from openpyxl.utils.exceptions import InvalidFileException
 
 from .catalog import (
@@ -53,6 +55,7 @@ _AUTO_CLASS = "auto"
 _NUMERIC_SENSOR_CLASSES = {value.value for value in SensorDeviceClass} - {"date", "enum", "timestamp", "uptime"}
 _NUMBER_CLASSES = {value.value for value in NumberDeviceClass}
 _STATE_CLASSES = [value.value for value in SensorStateClass]
+_IMPORT_COLUMNS = ("name", "module", "unit", "address", "datatype", "decimals", "uom")
 _MODULE_LABELS = {
     "SOL": ("Solar thermal (SOL)", "Solarthermie (SOL)"),
     "FW": ("District heating controller (FW)", "Fernwärmeregler (FW)"),
@@ -167,6 +170,50 @@ def _metadata_errors(point: Datapoint, source: Datapoint | None) -> dict[str, st
     return errors
 
 
+def _parse_datapoint_import(
+    text: str, occupied: set[str]
+) -> tuple[dict[str, dict], str | None, int]:
+    """Validate all pasted records before handing any definitions to the options flow."""
+    text = text.lstrip("\ufeff")
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    delimiter = max((",", ";", "\t"), key=first_line.count)
+    rows = csv.reader(StringIO(text, newline=""), delimiter=delimiter, strict=True)
+    definitions = {}
+    try:
+        header = next((row for row in rows if any(cell.strip() for cell in row)), [])
+        if tuple(cell.strip().lower() for cell in header) != _IMPORT_COLUMNS:
+            return {}, "import_header", rows.line_num
+        for row in rows:
+            if not any(cell.strip() for cell in row):
+                continue
+            if len(row) != len(_IMPORT_COLUMNS):
+                return {}, "import_row", rows.line_num
+            name, module, unit, address, datatype, decimals, uom = (cell.strip() for cell in row)
+            module, datatype = module.upper(), datatype.upper()
+            try:
+                unit, address, decimals = int(unit), int(address), int(decimals)
+            except ValueError:
+                return {}, "import_row", rows.line_num
+            if not (
+                name and module in _DATAPOINT_MODULES and datatype in NUMERIC_DATATYPES
+                and 1 <= unit <= 65535 and 0 <= address <= 65535 and 0 <= decimals <= 9
+                and len(uom) <= 32
+            ):
+                return {}, "import_row", rows.line_num
+            fields = {"name": name, "module": module, "datatype": datatype, "decimals": decimals, "uom": uom}
+            point = Datapoint(unit, address, **fields)
+            if address + point.words > 65536:
+                return {}, "import_row", rows.line_num
+            if point.key in occupied or point.key in definitions:
+                return {}, "import_duplicate", rows.line_num
+            definitions[point.key] = fields
+    except csv.Error:
+        return {}, "import_row", rows.line_num
+    if not definitions:
+        return {}, "import_empty", rows.line_num
+    return definitions, None, 0
+
+
 class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Create one entry for the gateway and discover its modules."""
 
@@ -236,7 +283,7 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         menu = ["installation"]
         gateway = getattr(self.config_entry, "runtime_data", None)
         if gateway is not None:
-            menu.append("add_datapoint")
+            menu.extend(("add_datapoint", "bulk_datapoints"))
             if gateway.points:
                 menu.extend(("edit_datapoint", "remove_datapoint"))
             if gateway.configured_points.keys() - gateway.points.keys():
@@ -416,18 +463,93 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         overrides.setdefault(key, {})
         return self._save_datapoint_options(overrides, excluded - {key})
 
-    def _select_datapoint(self, step_id, points):
+    async def async_step_bulk_datapoints(self, user_input=None):
+        gateway = self.config_entry.runtime_data
+        menu = ["bulk_import"]
+        if gateway.configured_points.keys() - gateway.found:
+            menu.insert(0, "bulk_add")
+        if gateway.points:
+            menu.append("bulk_remove")
+        return self.async_show_menu(step_id="bulk_datapoints", menu_options=menu)
+
+    async def async_step_bulk_add(self, user_input=None):
+        gateway = self.config_entry.runtime_data
+        candidates = {
+            key: point for key, point in gateway.configured_points.items() if key not in gateway.found
+        }
+        selected = set((user_input or {}).get("datapoints", ()))
+        options = self.config_entry.options
+        overrides = dict(options.get(CONF_DATAPOINT_OVERRIDES, {}))
+        excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
+        if selected and selected <= gateway.configured_points.keys():
+            for key in selected:
+                overrides.setdefault(key, {})
+            return self._save_datapoint_options(overrides, excluded - selected)
+        return self._select_datapoint(
+            "bulk_add", candidates, multiple=True,
+            errors=self._bulk_selection_errors(user_input, selected, candidates),
+        )
+
+    async def async_step_bulk_remove(self, user_input=None):
+        points = self.config_entry.runtime_data.points
+        selected = set((user_input or {}).get("datapoints", ()))
+        errors = self._bulk_selection_errors(user_input, selected, points)
+        if user_input is not None and not errors:
+            if user_input["confirm"]:
+                options = self.config_entry.options
+                excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ())) | selected
+                return self._save_datapoint_options(options.get(CONF_DATAPOINT_OVERRIDES, {}), excluded)
+            errors["confirm"] = "confirm_required"
+        return self._select_datapoint(
+            "bulk_remove", points, multiple=True, confirm=True, errors=errors,
+        )
+
+    async def async_step_bulk_import(self, user_input=None):
+        errors = {}
+        line = 0
+        if user_input is not None:
+            gateway = self.config_entry.runtime_data
+            options = self.config_entry.options
+            overrides = dict(options.get(CONF_DATAPOINT_OVERRIDES, {}))
+            excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
+            occupied = gateway.workbook_keys | gateway.configured_points.keys() | overrides.keys() | excluded
+            definitions, error, line = _parse_datapoint_import(user_input["csv"], occupied)
+            if error is None:
+                return self._save_datapoint_options({**overrides, **definitions}, excluded)
+            errors["csv"] = error
+        return self.async_show_form(
+            step_id="bulk_import", errors=errors, description_placeholders={"line": str(line)},
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required("csv"): TextSelector({"multiline": True})}), user_input or {},
+            ),
+        )
+
+    @staticmethod
+    def _bulk_selection_errors(user_input, selected, points):
+        if user_input is None:
+            return {}
+        if not selected:
+            return {"datapoints": "select_datapoints"}
+        if selected - points.keys():
+            return {"datapoints": "datapoints_changed"}
+        return {}
+
+    def _select_datapoint(self, step_id, points, *, multiple=False, confirm=False, errors=None):
         if not points:
             return self.async_abort(reason="datapoint_missing")
+        field = "datapoints" if multiple else "datapoint"
+        confirmation = {vol.Required("confirm", default=False): bool} if confirm else {}
         return self.async_show_form(step_id=step_id, data_schema=vol.Schema({
-            vol.Required("datapoint"): SelectSelector({
+            vol.Required(field): SelectSelector({
                 "mode": "dropdown",
+                "multiple": multiple,
                 "options": [
                     {"value": point.key, "label": self._point_label(point)}
                     for point in sorted(points.values(), key=lambda point: (point.unit, point.address))
                 ],
             }),
-        }))
+            **confirmation,
+        }), errors=errors)
 
     def _save_datapoint_options(self, overrides, excluded):
         return self.async_create_entry(title="", data={
