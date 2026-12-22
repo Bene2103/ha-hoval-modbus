@@ -1,0 +1,80 @@
+- sensor:
+    - name: "Hoval Status WEZ"
+      unique_id: hovalstatuswez
+      state: >-
+        {% set status_list = {
+          0: 'WP Aus',
+          1: 'Heizen mit WP',
+          2: 'Aktivkühlen',
+          3: 'Sperre (Bivalenz, WW, Usw.)',
+          4: 'Warmwasser mit WP',
+          5: 'WP-Frostschutz',
+          6: 'WP-Temperatur zu tief',
+          7: 'WP-Vorlauf zu hoch',
+          8: 'Abtauen',
+          9: 'Passivkühlen',
+          11: 'HD-Störung (Sensor oder Schalter)',
+          12: 'Niederdruckstörung',
+          16: 'Wiedereinschaltverzögerung',
+          17: 'EW-, Energieerzeuger-Sperre',
+          18: 'Vorlaufzeit Primär',
+          19: 'Nachlaufzeit-Primär',
+          44: 'MOP',
+          49: 'Erfolglose Abtauung',
+          51: 'Vorlaufzeit Kondenserpumpe',
+          55: 'Störung Inverter/Modbus-Kommunikation',
+          72: 'Grundwasser Frostschutz',
+          73: 'Durchfluss WQ/GW-Kreis',
+          77: 'Begrenzung Verdichter',
+          97: 'Kompressoröl aufheizen',
+          98: 'Kaltstart',
+          99: 'Maschine nicht konfiguriert'
+        } %}
+        {% set status_code = states('sensor.hoval_wez_1_fa_allgemein_wez_status') %}
+        {{ status_list.get(status_code | int(default=none), 'Code ' + status_code + ' unknown') }}
+
+    - name: "Hoval Status Heizkreis1"
+      unique_id: hovalstatusheizkreis1
+      state: >-
+        {% set status_list = {
+          0: ' Abgeschaltet ',
+          1: ' Heizbetrieb ',
+          2: ' Vorlaufzeit Heizbetrieb ',
+          3: ' Extern gesperrt (auch bei SmartGrid Sperrbetrieb)',
+          4: ' Kühlbetrieb ',
+          5: ' Vorlaufzeit Kühlbetrieb ',
+          15: ' Alarm ',
+          16: ' Störung ',
+          17: ' Blockiert ',
+          21: ' WFmax Abschaltung ',
+          22: ' WFsoll Abschaltung ',
+          26: ' Bivalenzabschaltung ',
+          27: ' Warmwasser Ladesperre ',
+          28: ' Minimale Auszeit ',
+          29: ' Minimale Einzeit ',
+          32: ' Nachlauf ',
+          33: ' Verzögerung Folge WEZ ',
+          34: ' Betrieb Übertemperatur '
+        } %}
+        {% set status_code = states('sensor.hoval_wez_1_heizkreis_1_status_heizkreisregelung') %}
+        {{ status_list.get(status_code | int(default=none), 'Code ' + status_code + ' unknown') }}
+
+    - name: "Hoval Status Warmwasserregelung"
+      unique_id: hovalstatuswarmwasser
+      state: >-
+        {% set status_list = {
+          0: ' Abgeschaltet ',
+          1: ' Normal Ladebetrieb ',
+          2: ' Komfort Ladebetrieb ',
+          3: ' Zwangsdrosselung (bei E-Zwang < -50 %) ',
+          4: ' Zwangsladung (bei E-Zwang > +50 %) ',
+          5: ' Störung ',
+          6: ' WW-Entnahme (Entnahme von Trinkwarmwasser aktiv) ',
+          7: ' Warnung ',
+          8: ' Reduzierter Ladebetrieb ',
+          9: ' Frostbetrieb ',
+          12: ' Vorzugsbetrieb SmartGrid',
+          13: ' Abnahmezwang SmartGrid'
+        } %}
+        {% set status_code = states('sensor.hoval_wez_1_warmwasser_1_status_warmwasserregelung') %}
+        {{ status_list.get(status_code | int(default=none), 'Code ' + status_code + ' unknown') }}
