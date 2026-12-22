@@ -54,6 +54,15 @@
   },
   "entity": {
     "sensor": {
+      "heat_generator_status": {
+        "name": "Heat generator status (text)"
+      },
+      "heating_circuit_status": {
+        "name": "Heating circuit {circuit} status (text)"
+      },
+      "hot_water_status": {
+        "name": "Hot water circuit {circuit} status (text)"
+      },
       "scan_progress": {
         "name": "Scan progress",
         "state_attributes": {

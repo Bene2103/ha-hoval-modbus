@@ -49,7 +49,7 @@ type: custom:hoval-dashboard-card
 
 The default layout is a hydraulic schematic with supply and return lines between the available sections. The **Compact** layout uses the equipment illustrations, and **Tiles** shows the readings without the schematic. The card adds the heat pump, storage, solar thermal and heating-circuit readings as the integration discovers them. Select a gateway when there are several, or select a reading to open its Home Assistant entity.
 
-Use the visual card editor to choose the layout, columns, colors, area order and visible readings. Under **Heat pump status and history**, choose the entity that supplies the live status and the optional 24-hour timeline. **Automatic** uses the Hoval operating status when available and falls back to the operating mode on installations that do not expose it. The timeline appears when Home Assistant has recorded history for the selected entity. If a Hoval status register returns numeric codes, you can select a template sensor that translates the codes for your installation.
+Use the visual card editor to choose the layout, columns, colors, area order and visible readings. Under **Heat pump status and history**, choose the entity that supplies the live status and the optional 24-hour timeline. **Automatic** prefers the native **Heat generator status (text)** sensor over the numeric status from the same unit. The timeline appears when Home Assistant has recorded history for the selected entity.
 
 In YAML, set `status_entity` to the entity ID to override the automatic selection.
 
@@ -71,7 +71,15 @@ entities:
 
 Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric identifiers such as `room` for all heating circuits or `flow-2` for a single circuit. The optional `entities` mapping replaces detected readings or adds a metric from another Home Assistant entity. If your browser still shows the previous card after an update, reload it. If needed, append `?v=0.2.7` to the dashboard resource URL once.
 
-### Show Hoval Status WEZ in the 24-hour timeline
+### Native status text and the 24-hour timeline
+
+The integration creates text sensors for discovered heat generator, heating circuit, and hot water controller statuses. Labels are German when Home Assistant uses German and English otherwise. These sensors use the existing Modbus readings, retain the original code in the `status_code` attribute, and display unrecognized codes as **Unknown code** followed by the number. The original numeric entities retain their IDs and states.
+
+For the heat pump timeline, choose **Automatic** in the card editor or explicitly select **Heat generator status (text)** (**Wärmeerzeugerstatus (Klartext)**). Enable **Show 24-hour history** and save.
+
+### Optional template setup
+
+Use the bundled template if you want to keep an existing template sensor and its history, or use your own status labels.
 
 1. Copy the supplied [template.yaml](template.yaml) into your Home Assistant configuration directory, next to `configuration.yaml`. The file defines German status labels for the heat generator, heating circuit 1, and domestic hot water controller. If your source entities have different IDs, update the three `states('sensor.…')` references in the template file.
 2. If you have no `template:` entry in `configuration.yaml`, add this at the top level. If you already have one, append the sensor block to the existing template list or its included file. Keep a single top-level `template:` key. [Home Assistant configuration includes](https://www.home-assistant.io/docs/configuration/splitting_configuration/)

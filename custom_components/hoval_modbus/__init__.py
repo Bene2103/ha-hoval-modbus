@@ -8,7 +8,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from .const import DOMAIN
+from .const import DOMAIN, STATUS_TEXT_ID_SUFFIX
 from .coordinator import HovalCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT, Platform.SWITCH, Platform.BUTTON]
@@ -46,7 +46,7 @@ async def async_setup_entry(hass, entry) -> bool:
     entry.async_on_unload(coordinator.client.close)
     prefix = f"{entry.entry_id}_"
     registered = {
-        entity.unique_id.removeprefix(prefix)
+        entity.unique_id.removeprefix(prefix).removesuffix(STATUS_TEXT_ID_SUFFIX)
         for entity in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         if entity.platform == DOMAIN and entity.unique_id.startswith(prefix)
     }

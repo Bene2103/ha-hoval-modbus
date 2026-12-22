@@ -1,6 +1,7 @@
 """Configuration and gateway limits."""
 
 DOMAIN = "hoval_modbus"
+STATUS_TEXT_ID_SUFFIX = "_status_text"
 CATALOG_FILENAME = "TTE-GW-Modbus-datapoints.xlsx"
 CONF_REGISTER_TYPE = "register_type"
 CONF_SCAN_INTERVAL = "scan_interval"

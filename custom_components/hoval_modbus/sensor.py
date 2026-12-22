@@ -7,8 +7,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from .catalog import NO_CLASS
-from .const import DOMAIN
+from .const import DOMAIN, STATUS_TEXT_ID_SUFFIX
 from .entity import HovalEntity, add_discovered_entities
+from .status_codes import STATUS_LABELS
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -31,6 +32,9 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
         )
 
     add_discovered_entities(entry, async_add_entities, HovalSensor, accepts)
+    add_discovered_entities(
+        entry, async_add_entities, HovalStatusSensor, lambda point: point.status_kind is not None,
+    )
 
 
 class HovalScanProgress(SensorEntity):
@@ -108,3 +112,43 @@ class HovalSensor(HovalEntity, SensorEntity):
     @property
     def native_value(self) -> int | float | str | None:
         return self.reading
+
+
+class HovalStatusSensor(HovalEntity, SensorEntity):
+    """Expose the readable status alongside the original numeric datapoint."""
+
+    def __init__(self, coordinator, entry, key: str) -> None:
+        super().__init__(coordinator, entry, key, name_from_datapoint=False)
+        kind = self.point.status_kind
+        assert kind is not None
+        self._attr_unique_id += STATUS_TEXT_ID_SUFFIX
+        self._attr_translation_key = kind
+        self._labels = STATUS_LABELS[kind]
+        self._german = coordinator.hass.config.language.lower().startswith("de")
+        self._status_attributes = {}
+        if kind == "heat_generator_status":
+            self._status_attributes = {
+                "hoval_gateway_id": entry.entry_id,
+                "hoval_gateway_name": entry.title,
+                "hoval_unit": self.point.unit,
+                "hoval_metric": "status",
+                "hoval_status_text": True,
+            }
+        else:
+            function_number = self.point.function_number
+            assert function_number is not None
+            self._attr_translation_placeholders = {"circuit": str(function_number + 1)}
+
+    @property
+    def native_value(self) -> str | None:
+        code = self.reading
+        if code is None:
+            return None
+        label = self._labels.get(code)
+        if label is not None:
+            return label[self._german]
+        return f"Unbekannter Code {code}" if self._german else f"Unknown code {code}"
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {**self._status_attributes, "status_code": self.reading}

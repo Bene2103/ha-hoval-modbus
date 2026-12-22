@@ -64,6 +64,16 @@ function compareReadingEntities(left, right) {
   return Number(isSensor(left)) - Number(isSensor(right)) || left.entity_id.localeCompare(right.entity_id);
 }
 
+function compareReadings(left, right) {
+  if (left.metric === "status" && left.unit === right.unit) {
+    const textPreference = Number(Boolean(right.entity.attributes.hoval_status_text)) -
+      Number(Boolean(left.entity.attributes.hoval_status_text));
+    if (textPreference) return textPreference;
+  }
+  return Number(isAvailable(right.entity)) - Number(isAvailable(left.entity)) ||
+    left.unit - right.unit || compareReadingEntities(left.entity, right.entity);
+}
+
 function language(hass) {
   return (hass?.language || hass?.locale?.language || "en").toLowerCase().startsWith("de") ? 1 : 0;
 }
@@ -186,11 +196,8 @@ class HovalDashboardCard extends HTMLElement {
       const readings = gateways.get(gatewayId).readings;
       const key = circuit ? metric + "-" + circuit : metric;
       const previous = readings.get(key);
-      if (!previous || (isAvailable(entity) && !isAvailable(previous.entity)) ||
-        (isAvailable(entity) === isAvailable(previous.entity) &&
-          (unit < previous.unit || (unit === previous.unit && compareReadingEntities(entity, previous.entity) < 0)))) {
-        readings.set(key, { metric, circuit, unit, entity });
-      }
+      const reading = { metric, circuit, unit, entity };
+      if (!previous || compareReadings(reading, previous) < 0) readings.set(key, reading);
     }
 
     const choices = [...gateways].map(([id, gateway]) => [id, gateway.name]);

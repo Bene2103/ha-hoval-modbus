@@ -54,6 +54,15 @@
   },
   "entity": {
     "sensor": {
+      "heat_generator_status": {
+        "name": "Wärmeerzeugerstatus (Klartext)"
+      },
+      "heating_circuit_status": {
+        "name": "Heizkreis {circuit} Status (Klartext)"
+      },
+      "hot_water_status": {
+        "name": "Warmwasserkreis {circuit} Status (Klartext)"
+      },
       "scan_progress": {
         "name": "Scanfortschritt",
         "state_attributes": {

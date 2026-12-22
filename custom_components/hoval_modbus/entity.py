@@ -27,11 +27,12 @@ class HovalEntity(CoordinatorEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator, entry, key: str) -> None:
+    def __init__(self, coordinator, entry, key: str, *, name_from_datapoint: bool = True) -> None:
         super().__init__(coordinator)
         self._key = key
         self.point = point = coordinator.points[key]
-        self._attr_name = point.name
+        if name_from_datapoint:
+            self._attr_name = point.name
         self._attr_icon = point.icon
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = DeviceInfo(

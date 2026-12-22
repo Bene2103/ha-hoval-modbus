@@ -166,6 +166,23 @@ class Datapoint:
         return _DASHBOARD_POINTS.get((self.module, self.function_group, self.point_id))
 
     @property
+    def status_kind(self) -> str | None:
+        """Recognize the raw status registers by their workbook identity."""
+        if self.datatype != "U8" or self.decimals != 0:
+            return None
+        if (self.module, self.function_group, self.function_number, self.point_id) == ("WEZ", 60, 254, 33):
+            return "heat_generator_status"
+        if (
+            self.module in ("WEZ", "HKW", "FW")
+            and self.function_number is not None and 0 <= self.function_number < 5
+        ):
+            if (self.function_group, self.point_id) == (1, 2051):
+                return "heating_circuit_status"
+            if (self.function_group, self.point_id) == (2, 2052):
+                return "hot_water_status"
+        return None
+
+    @property
     def heating_curve_metric(self) -> str | None:
         """Identify curve settings and temperature readings by Hoval datapoint IDs."""
         if self.uom != "°C" or self.module not in ("WEZ", "HKW", "FW"):
