@@ -49,7 +49,7 @@ type: custom:hoval-dashboard-card
 
 The default layout is a hydraulic schematic with supply and return lines between the available sections. The **Compact** layout uses the equipment illustrations, and **Tiles** shows the readings without the schematic. The card adds the heat pump, storage, solar thermal and heating-circuit readings as the integration discovers them. Select a gateway when there are several, or select a reading to open its Home Assistant entity.
 
-Use the visual card editor to choose the layout, columns, colors, area order and visible readings. Under **Heat pump status and history**, choose the entity that supplies the live status and the optional 24-hour timeline. **Automatic** prefers the native **Heat generator status (text)** sensor over the numeric status from the same unit. The timeline appears when Home Assistant has recorded history for the selected entity.
+Use the visual card editor to choose the layout, columns, colors, area order and visible readings. Under **Heat pump status and history**, choose the entity that supplies the live status and the optional 24-hour timeline. **Automatic (text status)** uses the native **Heat generator status (text)** sensor. If the gateway has no such sensor, choose a status entity in the editor. The timeline appears when Home Assistant has recorded history for the selected entity.
 
 In YAML, set `status_entity` to the entity ID to override the automatic selection.
 
@@ -75,7 +75,9 @@ Use `layout: overview`, `grid`, or `compact`. `hidden_metrics` accepts metric id
 
 The integration creates text sensors for discovered heat generator, heating circuit, and hot water controller statuses. Labels are German when Home Assistant uses German and English otherwise. These sensors use the existing Modbus readings, retain the original code in the `status_code` attribute, and display unrecognized codes as **Unknown code** followed by the number. The original numeric entities retain their IDs and states.
 
-For the heat pump timeline, choose **Automatic** in the card editor or explicitly select **Heat generator status (text)** (**Wärmeerzeugerstatus (Klartext)**). Enable **Show 24-hour history** and save.
+For the heat pump timeline, choose **Automatic (text status)** in the card editor or explicitly select **Heat generator status (text)** (**Wärmeerzeugerstatus (Klartext)**). Enable **Show 24-hour history** and save.
+
+The history section also shows a separate row for each detected heating and hot water circuit that has recorded status history. All rows share the same 24-hour time scale. Each uses the color of its card area from **Colors and background**, with different shades for the recorded states. Select a row to open its source entity in Home Assistant.
 
 ### Optional template setup
 

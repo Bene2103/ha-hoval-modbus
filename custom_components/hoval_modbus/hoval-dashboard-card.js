@@ -43,9 +43,18 @@ const layoutLabels = {
   grid: ["Tiles", "Kacheln"],
   compact: ["Compact", "Kompakt"],
 };
+const historyAreaLabels = {
+  pump: ["Heat pump", "Wärmepumpe"],
+  storage: ["Hot water circuit", "Warmwasserkreis"],
+  floor: ["Heating circuit", "Heizkreis"],
+};
 const historyColors = [
-  "var(--hv-forward)", "var(--hv-teal)", "var(--hv-return)",
-  "var(--hv-purple)", "var(--hv-amber)", "var(--hv-muted)",
+  "var(--hv-accent, var(--hv-teal))",
+  "color-mix(in srgb, var(--hv-accent, var(--hv-teal)) 70%, var(--hv-bg))",
+  "color-mix(in srgb, var(--hv-accent, var(--hv-teal)) 45%, var(--hv-bg))",
+  "color-mix(in srgb, var(--hv-accent, var(--hv-teal)) 65%, var(--hv-fg))",
+  "color-mix(in srgb, var(--hv-accent, var(--hv-teal)) 25%, var(--hv-bg))",
+  "color-mix(in srgb, var(--hv-accent, var(--hv-teal)) 40%, var(--hv-fg))",
 ];
 
 function node(tag, className, value) {
@@ -65,11 +74,6 @@ function compareReadingEntities(left, right) {
 }
 
 function compareReadings(left, right) {
-  if (left.metric === "status" && left.unit === right.unit) {
-    const textPreference = Number(Boolean(right.entity.attributes.hoval_status_text)) -
-      Number(Boolean(left.entity.attributes.hoval_status_text));
-    if (textPreference) return textPreference;
-  }
   return Number(isAvailable(right.entity)) - Number(isAvailable(left.entity)) ||
     left.unit - right.unit || compareReadingEntities(left.entity, right.entity);
 }
@@ -111,28 +115,25 @@ class HovalDashboardCard extends HTMLElement {
         <p class='hv-empty' role='status' hidden></p>
         <section class='hv-history' hidden>
           <h3></h3>
-          <button type='button' class='hv-track'></button>
           <div class='hv-history-labels' aria-hidden='true'></div>
-          <div class='hv-legend'></div>
+          <div class='hv-history-rows'></div>
         </section>
       </ha-card>
     `;
     this.heading = this.shadowRoot.querySelector("h2");
-    this.operation = this.shadowRoot.querySelector(".hv-state");
+    this.statusBadge = this.shadowRoot.querySelector(".hv-state");
     this.gatewaySelect = this.shadowRoot.querySelector("select");
     this.panels = this.shadowRoot.querySelector(".hv-panels");
     this.legend = this.shadowRoot.querySelector(".hv-legend");
     this.empty = this.shadowRoot.querySelector(".hv-empty");
     this.history = this.shadowRoot.querySelector(".hv-history");
-    this.track = this.history.querySelector(".hv-track");
     this.tiles = new Map();
     this.onResize = new ResizeObserver(() => drawPipes(this.panels, this.legend));
     this.gatewaySelect.addEventListener("change", () => {
       this.gatewayId = this.gatewaySelect.value;
       this.render();
     });
-    this.operation.addEventListener("click", () => this.openEntity(this.operation.dataset.entityId));
-    this.track.addEventListener("click", () => this.openEntity(this.historyRecord?.entityId));
+    this.statusBadge.addEventListener("click", () => this.openEntity(this.statusBadge.dataset.entityId));
   }
 
   static getStubConfig() { return {}; }
@@ -187,13 +188,18 @@ class HovalDashboardCard extends HTMLElement {
     const gateways = new Map();
     for (const entity of Object.values(this._hass.states || {})) {
       const { hoval_gateway_id: gatewayId, hoval_gateway_name: gatewayName, hoval_metric: metric,
-        hoval_circuit: circuit, hoval_unit: unit } = entity.attributes;
-      if (!gatewayId || !Object.hasOwn(metrics, metric)) continue;
+        hoval_circuit: circuit, hoval_unit: unit, hoval_status_text: statusText,
+        hoval_status_area: statusArea } = entity.attributes;
+      const hasReading = Object.hasOwn(metrics, metric) && (metric !== "status" || statusText === true);
+      const hasCircuitHistory = statusText === true && (statusArea === "floor" || statusArea === "storage");
+      if (!gatewayId || (!hasReading && !hasCircuitHistory)) continue;
       if (!gateways.has(gatewayId)) {
-        gateways.set(gatewayId, { name: gatewayName || gatewayId, readings: new Map() });
+        gateways.set(gatewayId, { name: gatewayName || gatewayId, readings: new Map(), histories: [] });
       }
 
-      const readings = gateways.get(gatewayId).readings;
+      const { readings, histories } = gateways.get(gatewayId);
+      if (hasCircuitHistory) histories.push({ entityId: entity.entity_id, area: statusArea, circuit, unit });
+      if (!hasReading) continue;
       const key = circuit ? metric + "-" + circuit : metric;
       const previous = readings.get(key);
       const reading = { metric, circuit, unit, entity };
@@ -212,7 +218,8 @@ class HovalDashboardCard extends HTMLElement {
     this.gatewaySelect.hidden = Boolean(fixed) || choices.length < 2;
     this.gatewaySelect.value = this.gatewayId || "";
 
-    const readings = gateways.get(this.gatewayId)?.readings ?? new Map();
+    const gateway = gateways.get(this.gatewayId);
+    const readings = gateway?.readings ?? new Map();
     for (const [key, entityId] of Object.entries(this.config.entities || {})) {
       const [metric, circuit] = key.split("-");
       const entity = this._hass.states?.[entityId];
@@ -223,7 +230,7 @@ class HovalDashboardCard extends HTMLElement {
       readings.delete("status");
       if (entity) readings.set("status", { metric: "status", entity });
     }
-    return readings;
+    return { readings, histories: gateway?.histories ?? [] };
   }
 
   render() {
@@ -234,7 +241,7 @@ class HovalDashboardCard extends HTMLElement {
       ? "light dark" : (this._hass.themes.darkMode ? "dark" : "light");
     this.heading.textContent = this.config.title || (de ? "Hoval Wärmepumpe" : "Hoval Heat Pump");
     this.gatewaySelect.setAttribute("aria-label", de ? "Modbus-Gateway" : "Modbus gateway");
-    const readings = this.collectReadings();
+    const { readings, histories } = this.collectReadings();
     const layout = Object.hasOwn(layoutLabels, this.config.layout) ? this.config.layout : "overview";
     const columns = ["1", "2", "3"].includes(String(this.config.columns)) ? String(this.config.columns) : "auto";
     const colors = this.config.colors === "neutral" ? "neutral" : "grouped";
@@ -259,21 +266,20 @@ class HovalDashboardCard extends HTMLElement {
     this.panels.dataset.layout = layout;
     this.panels.dataset.columns = columns;
     this.panels.dataset.colors = colors;
+    this.history.dataset.colors = colors;
     this.panels.style.setProperty("--hv-area-count", activeRows.size || 1);
     const pumpRows = activeRows.get("pump") ?? [];
     const statusId = this.config.status_entity || readings.get("status")?.entity.entity_id;
-    const statusKey = statusId ? "status" : "operation";
-    const operation = pumpRows.find(([key]) => key === statusKey)?.[1].entity;
-    this.headerStatusKey = statusKey;
-    this.operation.hidden = layout !== "overview" || !isAvailable(operation);
-    this.operation.textContent = operation ? this.value(operation) : "";
-    this.operation.dataset.entityId = operation?.entity_id || "";
-    if (operation) this.operation.title = metrics[statusKey][de];
+    const status = pumpRows.find(([key]) => key === "status")?.[1].entity;
+    this.statusBadge.hidden = layout !== "overview" || !isAvailable(status);
+    this.statusBadge.textContent = status ? this.value(status) : "";
+    this.statusBadge.dataset.entityId = status?.entity_id || "";
+    this.statusBadge.title = metrics.status[de];
     const modulation = readings.get("modulation")?.entity;
     this.panels.toggleAttribute("data-fan-active", isAvailable(modulation) && Number(modulation.state) > 0);
 
     const structure = JSON.stringify([
-      layout, columns, de, this.operation.hidden ? null : statusKey,
+      layout, columns, de, this.statusBadge.hidden,
       [...activeRows].map(([group, rows]) => [group, rows.map(([key]) => key)]),
     ]);
     if (structure !== this.structure) {
@@ -291,8 +297,11 @@ class HovalDashboardCard extends HTMLElement {
     this.empty.textContent = readings.size
       ? (de ? "Keine Messwerte ausgewählt." : "No readings selected.")
       : (de ? "Hier erscheinen Messwerte, sobald das Gateway sie liefert." : "Readings appear here when the gateway returns them.");
-    const modeId = pumpRows.find(([key]) => key === "operation")?.[1].entity.entity_id;
-    this.updateHistory(this.config.history === false ? null : (statusId || modeId), Boolean(statusId));
+    if (statusId) histories.push({ entityId: statusId, area: "pump" });
+    const areaOrder = orderGroups(this.config.order);
+    histories.sort((a, b) => areaOrder.indexOf(a.area) - areaOrder.indexOf(b.area) ||
+      a.unit - b.unit || a.circuit - b.circuit || a.entityId.localeCompare(b.entityId));
+    this.updateHistory(this.config.history === false ? [] : histories);
   }
 
   value(entity) {
@@ -352,7 +361,7 @@ class HovalDashboardCard extends HTMLElement {
       const details = node("div", "hv-rows");
       const firstCircuit = circuits.values().next().value;
       for (const [key, { metric, circuit, entity }] of rows) {
-        if (schematic && key === this.headerStatusKey && !this.operation.hidden) continue;
+        if (schematic && key === "status" && !this.statusBadge.hidden) continue;
         const button = node("button", "hv-reading");
         button.type = "button";
         button.dataset.entityId = entity.entity_id;
@@ -370,33 +379,35 @@ class HovalDashboardCard extends HTMLElement {
     drawPipes(this.panels, this.legend);
   }
 
-  updateHistory(entityId, isStatus) {
-    if (!entityId || !this._hass.callApi) {
+  updateHistory(sources) {
+    if (!sources.length || !this._hass.callApi) {
       this.historyRecord = undefined;
       this.history.hidden = true;
       return;
     }
     const end = Date.now();
+    const signature = JSON.stringify(sources);
     const previous = this.historyRecord;
-    if (previous?.entityId === entityId && end - previous.end < 5 * 60 * 1000) {
-      const changed = previous.isStatus !== isStatus || previous.locale !== this.locale;
-      previous.isStatus = isStatus;
-      if (changed && previous.states) this.renderHistory(previous);
+    if (previous?.signature === signature && end - previous.end < 5 * 60 * 1000) {
+      if (previous.locale !== this.locale && previous.states) this.renderHistory(previous);
       return;
     }
 
     const start = end - hours;
-    const record = { entityId, start, end, isStatus };
+    const record = { sources, signature, start, end };
     this.historyRecord = record;
-    if (previous?.entityId !== entityId) this.history.hidden = true;
+    if (previous?.signature !== signature) this.history.hidden = true;
+    const ids = [...new Set(sources.map(({ entityId }) => entityId))];
     const params = new URLSearchParams({
-      filter_entity_id: entityId, end_time: new Date(end).toISOString(),
+      filter_entity_id: ids.join(","), end_time: new Date(end).toISOString(),
       minimal_response: "", no_attributes: "", significant_changes_only: "0",
     });
     const path = "history/period/" + encodeURIComponent(new Date(start).toISOString()) + "?" + params;
     this._hass.callApi("GET", path).then(result => {
       if (this.historyRecord !== record) return;
-      record.states = result?.[0] ?? [];
+      record.states = new Map((result || []).filter(states => states.length).map(states => [
+        states[0].entity_id || (ids.length === 1 ? ids[0] : undefined), states,
+      ]));
       this.renderHistory(record);
     }).catch(() => {
       if (this.historyRecord === record) this.history.hidden = true;
@@ -405,13 +416,30 @@ class HovalDashboardCard extends HTMLElement {
 
   renderHistory(record) {
     record.locale = this.locale;
-    const states = record.states.map(item => ({
+    const period = this.locale ? "letzte 24 Stunden" : "last 24 hours";
+    const title = this.locale ? "Statusverläufe · " : "Status history · ";
+    const rows = record.sources.map(source => this.historyRow(record, source, period)).filter(Boolean);
+    this.history.hidden = !rows.length;
+    if (!rows.length) return;
+    this.history.querySelector("h3").textContent = title + period;
+    this.history.querySelector(".hv-history-rows").replaceChildren(...rows);
+    const time = new Intl.DateTimeFormat(this._hass.locale?.language, {
+      hour: "2-digit", minute: "2-digit", timeZone: this._hass.config?.time_zone,
+    });
+    this.history.querySelector(".hv-history-labels").replaceChildren(
+      ...Array.from({ length: 5 }, (_, i) => node("span", "", time.format(record.start + hours * i / 4)))
+    );
+  }
+
+  historyRow(record, source, period) {
+    const { entityId, area, circuit, unit } = source;
+    const states = (record.states.get(entityId) || []).map(item => ({
       state: item.state,
       time: Date.parse(item.last_changed || item.last_updated),
     })).filter(item => Number.isFinite(item.time) && item.time <= record.end).sort((a, b) => a.time - b.time);
     const colors = new Map();
     const segments = [];
-    const entity = this._hass.states?.[record.entityId];
+    const entity = this._hass.states?.[entityId];
     const label = state => entity ? this.value({ ...entity, state }) : state;
     for (const [index, item] of states.entries()) {
       if (!isAvailable(item) || !item.state) continue;
@@ -426,26 +454,27 @@ class HovalDashboardCard extends HTMLElement {
       segment.title = label(item.state);
       segments.push(segment);
     }
-    this.history.hidden = !segments.length;
-    if (!segments.length) return;
-    const title = metrics[record.isStatus ? "status" : "operation"][this.locale] +
-      (this.locale ? " · letzte 24 Stunden" : " · last 24 hours");
-    this.history.querySelector("h3").textContent = title;
-    this.track.setAttribute("aria-label", title);
-    this.track.replaceChildren(...segments);
-    const time = new Intl.DateTimeFormat(this._hass.locale?.language, {
-      hour: "2-digit", minute: "2-digit", timeZone: this._hass.config?.time_zone,
-    });
-    this.history.querySelector(".hv-history-labels").replaceChildren(
-      ...Array.from({ length: 5 }, (_, i) => node("span", "", time.format(record.start + hours * i / 4)))
-    );
-    this.history.querySelector(".hv-legend").replaceChildren(...Array.from(colors, ([state, color]) => {
+    if (!segments.length) return null;
+    const number = circuit ? " " + circuit : "";
+    const repeated = record.sources.some(other => other !== source && other.area === area && other.circuit === circuit);
+    const title = historyAreaLabels[area][this.locale] + number + (repeated ? " · Unit ID " + unit : "");
+    const row = node("section", "hv-history-row");
+    row.dataset.area = area;
+    const track = node("button", "hv-track");
+    track.type = "button";
+    track.setAttribute("aria-label", title + " · " + period);
+    track.addEventListener("click", () => this.openEntity(entityId));
+    track.append(...segments);
+    const legend = node("div", "hv-legend");
+    legend.append(...Array.from(colors, ([state, color]) => {
       const key = node("span");
       const sample = node("i");
       sample.style.background = color;
       key.append(sample, node("span", "", label(state)));
       return key;
     }));
+    row.append(node("h4", "", title), track, legend);
+    return row;
   }
 }
 
@@ -485,7 +514,7 @@ class HovalDashboardEditor extends HTMLElement {
 
   statusEntityPicker(de) {
     const label = de ? "Entität für den Wärmepumpenstatus" : "Heat pump status entity";
-    const automatic = de ? "Automatisch" : "Automatic";
+    const automatic = de ? "Automatisch (Klartext)" : "Automatic (text status)";
     const value = this.config.status_entity || "";
     const selectStatus = entityId => {
       if (entityId !== (this.config.status_entity || "")) this.update({ status_entity: entityId });
@@ -579,8 +608,8 @@ class HovalDashboardEditor extends HTMLElement {
     const history = node("fieldset");
     history.append(node("legend", "", de ? "Wärmepumpenstatus und Verlauf" : "Heat pump status and history"));
     history.append(this.statusEntityPicker(de), node("p", "status-help", de
-      ? "Die ausgewählte Entität liefert den aktuellen Status und den 24-Stunden-Verlauf."
-      : "The selected entity provides the current status and the 24-hour timeline."));
+      ? "Automatisch verwendet die Karte den Klartextstatus der Wärmepumpe. Vorhandene Heiz- und Warmwasserkreise erhalten eigene Verläufe."
+      : "Automatic uses the heat pump's text status. Detected heating and hot water circuits get their own timelines."));
     history.append(checkbox(
       de ? "24-Stunden-Verlauf anzeigen" : "Show 24-hour history",
       this.config.history !== false, checked => this.update({ history: checked }),

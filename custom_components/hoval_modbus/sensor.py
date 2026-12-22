@@ -125,19 +125,23 @@ class HovalStatusSensor(HovalEntity, SensorEntity):
         self._attr_translation_key = kind
         self._labels = STATUS_LABELS[kind]
         self._german = coordinator.hass.config.language.lower().startswith("de")
-        self._status_attributes = {}
+        self._status_attributes = {
+            "hoval_gateway_id": entry.entry_id,
+            "hoval_gateway_name": entry.title,
+            "hoval_unit": self.point.unit,
+            "hoval_status_text": True,
+        }
         if kind == "heat_generator_status":
-            self._status_attributes = {
-                "hoval_gateway_id": entry.entry_id,
-                "hoval_gateway_name": entry.title,
-                "hoval_unit": self.point.unit,
-                "hoval_metric": "status",
-                "hoval_status_text": True,
-            }
+            self._status_attributes["hoval_metric"] = "status"
         else:
             function_number = self.point.function_number
             assert function_number is not None
-            self._attr_translation_placeholders = {"circuit": str(function_number + 1)}
+            circuit = function_number + 1
+            self._attr_translation_placeholders = {"circuit": str(circuit)}
+            self._status_attributes.update(
+                hoval_circuit=circuit,
+                hoval_status_area="floor" if kind == "heating_circuit_status" else "storage",
+            )
 
     @property
     def native_value(self) -> str | None:

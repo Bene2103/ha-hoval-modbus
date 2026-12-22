@@ -101,10 +101,13 @@ h3 { font-size: 15px; }
 .hv-warm { background:var(--hv-forward); }
 .hv-cool { background:var(--hv-return); }
 .hv-history { border-top:1px solid var(--hv-line); padding:12px clamp(12px,2.4vw,23px); }
+.hv-history-rows { display:grid; gap:12px; margin-top:8px; }
+.hv-history-row { min-width:0; }
+.hv-history-row h4 { margin:0; color:var(--hv-accent,var(--hv-teal)); font-size:13px; font-weight:650; }
 .hv-history .hv-legend { padding:5px 0 0; }
 .hv-track { position:relative; display:block; width:100%; height:12px; padding:0; border:0; overflow:hidden; border-radius:7px; background:var(--hv-line); margin-top:7px; }
 .hv-track span { position:absolute; inset-block:0; }
-.hv-history-labels { display:flex; justify-content:space-between; font-size:11px; color:var(--hv-muted); margin-top:3px; }
+.hv-history-labels { display:flex; justify-content:space-between; font-size:11px; color:var(--hv-muted); margin-top:6px; }
 [data-layout="compact"] .hv-panel { gap:5px; }
 [data-layout="compact"] .hv-panel-title ha-icon { display:none; }
 [data-layout="compact"] .hv-rows .hv-reading { padding:3px 0; }
