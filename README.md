@@ -142,3 +142,7 @@ The WEZ flow setpoint (Hoval datapoint 1007, function group 10, function 1) is s
 - [Hoval workbook download](https://cdn.hoval.com/toptronice-gateway-modbus-datapoints_hybris_original.xlsx)
 - [Hoval gateway manual](https://www.hoval.ch/medias/4214514-10-DE.pdf?context=bWFzdGVyfHJvb3R8MTU2NzM2M3xhcHBsaWNhdGlvbi9wZGZ8YURVMkwyZ3dNaTh4TURVMk1ERTJPRGd5TURjMk5pODBNakUwTlRFMExURXdMVVJGTG5Ca1pnfDYwYmY0NzA1ZTc3ZDEzY2JkNTViYjUyMjAzMTc5ZGQxZmNlYTQ4NGFlMTA5MTFjZmFjMWE1M2NkZDRmZmI3NzQ)
 - [Modbus TCP implementation guide](https://www.modbus.org/docs/Modbus_Messaging_Implementation_Guide_V1_0b.pdf)
+
+## License
+
+Hoval TopTronic E Modbus is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Commercial use requires separate permission from the copyright holder. This license covers the integration's own code and documentation. The Hoval register workbook and other third-party materials are subject to their own terms.
