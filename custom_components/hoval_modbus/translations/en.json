@@ -102,7 +102,15 @@
     }
   },
   "options": {
+    "abort": {
+      "datapoint_missing": "This datapoint is no longer available for this operation."
+    },
     "error": {
+      "empty_name": "Enter a datapoint name.",
+      "register_span": "The datapoint extends beyond register 65535.",
+      "duplicate_datapoint": "This unit ID and register are already in the workbook or configured for this gateway.",
+      "list_requires_workbook": "Choose a numeric data type when moving a list datapoint to a different address.",
+      "confirm_required": "Confirm removal to continue.",
       "missing_catalog": "Place TTE-GW-Modbus-datapoints.xlsx in the Home Assistant configuration directory.",
       "unreadable_catalog": "The Hoval register workbook could not be read."
     },
@@ -135,6 +143,57 @@
         }
       },
       "init": {
+        "title": "Hoval configuration",
+        "menu_options": {
+          "installation": "Installation settings",
+          "add_datapoint": "Add datapoint",
+          "edit_datapoint": "Edit datapoint",
+          "remove_datapoint": "Remove datapoint",
+          "restore_datapoint": "Restore datapoint"
+        }
+      },
+      "edit_datapoint": {
+        "title": "Edit datapoint",
+        "description": "Choose a datapoint by name, module, unit ID and register address.",
+        "data": {
+          "datapoint": "Datapoint"
+        }
+      },
+      "remove_datapoint": {
+        "title": "Remove datapoint",
+        "description": "Choose a datapoint by name, module, unit ID and register address.",
+        "data": {
+          "datapoint": "Datapoint"
+        }
+      },
+      "restore_datapoint": {
+        "title": "Restore datapoint",
+        "description": "Choose a datapoint by name, module, unit ID and register address.",
+        "data": {
+          "datapoint": "Datapoint"
+        }
+      },
+      "datapoint_details": {
+        "title": "Datapoint details",
+        "description": "New datapoints and datapoints moved to another unit ID or register are read-only. Moving a datapoint also removes the old address from polling.",
+        "data": {
+          "name": "Name",
+          "module": "Module",
+          "unit": "Unit ID",
+          "address": "Register address",
+          "datatype": "Data type",
+          "decimals": "Decimal places",
+          "uom": "Unit of measurement"
+        }
+      },
+      "confirm_remove": {
+        "title": "Confirm removal",
+        "description": "Remove {datapoint} from discovery and polling? You can restore it later from this menu.",
+        "data": {
+          "confirm": "Remove this datapoint"
+        }
+      },
+      "installation": {
         "data": {
           "extra_modules": "Additional TopTronic E modules"
         },

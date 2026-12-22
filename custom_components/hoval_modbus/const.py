@@ -12,6 +12,8 @@ CONF_MBUS_METERS = "mbus_meters"
 CONF_SOLAR = "solar"
 CONF_EXTRA_MODULES = "extra_modules"
 CONF_UNIT_IDS = "unit_ids"
+CONF_DATAPOINT_OVERRIDES = "datapoint_overrides"
+CONF_EXCLUDED_DATAPOINTS = "excluded_datapoints"
 COUNT_AUTO = "auto"
 EXTRA_MODULES = ("SOL", "HKW", "PS", "FW", "MWA", "GLT", "HV", "GW")
 

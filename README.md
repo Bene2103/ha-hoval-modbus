@@ -22,6 +22,8 @@ Copy `custom_components/hoval_modbus` to the `custom_components` directory in yo
 
 ### Gateway setup
 
+**Prepare the datapoint workbook before the first scan.** Keep the original file as a backup and edit a copy. Delete all datapoint rows for modules and `UnitId` values that are absent from your installation. Apply the same exclusions to both the **English** and **Deutsch** sheets if they are present, and keep the headers and column layout intact. This reduces unnecessary requests and can shorten discovery, especially when absent modules do not respond.
+
 1. Save your Hoval register workbook as `TTE-GW-Modbus-datapoints.xlsx` in the Home Assistant configuration directory. The integration uses the English or German sheet, depending on the Home Assistant language.
 2. Restart Home Assistant and add **Hoval TopTronic E Modbus** under **Settings → Devices & services**.
 3. Enter the gateway host. The default port is 502 and the default polling interval is 30 seconds. Leave the read function on **Auto** unless you want to use only FC03 or only FC04.
@@ -92,6 +94,12 @@ appearance:
 Both cards support `background` and `text`. The system overview also supports `pump`, `storage`, `floor`, `supply`, and `return`. The heating-curve card supports `saved`, `curve`, and `actual`.
 
 ## Discovery and register access
+
+### Manage individual datapoints
+
+Open **Settings → Devices & services → Hoval TopTronic E Modbus → Configure** to add, edit, remove or restore a datapoint for that gateway. Use the searchable list to identify workbook entries by their name, module, unit ID and register address.
+
+Edits and exclusions are saved in Home Assistant. The integration stops scanning and polling removed addresses. Restoring a datapoint reuses its previous entity ID where Home Assistant still has the registry entry. Newly added datapoints and datapoints moved to a different address are read-only and join normal polling immediately after the integration reloads. A move creates an entity for the new address. The original workbook stays intact.
 
 Discovery checks the addresses from the workbook on the configured gateway. It runs in the background and limits request frequency. The full catalog can take considerable time. Sensors appear as readings become available, and previously discovered sensors are retained when a reading is temporarily lost. Hoval's multiword values and named list values are decoded when their definitions are present in the workbook.
 

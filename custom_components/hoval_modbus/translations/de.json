@@ -102,7 +102,15 @@
     }
   },
   "options": {
+    "abort": {
+      "datapoint_missing": "Dieser Datenpunkt ist für diese Aktion nicht mehr verfügbar."
+    },
     "error": {
+      "empty_name": "Gib einen Namen für den Datenpunkt ein.",
+      "register_span": "Der Datenpunkt reicht über Register 65535 hinaus.",
+      "duplicate_datapoint": "Diese Kombination aus Unit-ID und Register steht bereits in der Excel-Liste oder ist für dieses Gateway konfiguriert.",
+      "list_requires_workbook": "Wähle einen numerischen Datentyp, wenn du einen Listen-Datenpunkt an eine andere Adresse verschiebst.",
+      "confirm_required": "Bestätige das Entfernen, um fortzufahren.",
       "missing_catalog": "Lege TTE-GW-Modbus-datapoints.xlsx im Home-Assistant-Konfigurationsordner ab.",
       "unreadable_catalog": "Die Hoval-Datenpunkttabelle konnte nicht gelesen werden."
     },
@@ -135,6 +143,57 @@
         }
       },
       "init": {
+        "title": "Hoval konfigurieren",
+        "menu_options": {
+          "installation": "Anlageneinstellungen",
+          "add_datapoint": "Datenpunkt hinzufügen",
+          "edit_datapoint": "Datenpunkt bearbeiten",
+          "remove_datapoint": "Datenpunkt entfernen",
+          "restore_datapoint": "Datenpunkt wiederherstellen"
+        }
+      },
+      "edit_datapoint": {
+        "title": "Datenpunkt bearbeiten",
+        "description": "Wähle einen Datenpunkt anhand von Name, Modul, Unit-ID und Registeradresse.",
+        "data": {
+          "datapoint": "Datenpunkt"
+        }
+      },
+      "remove_datapoint": {
+        "title": "Datenpunkt entfernen",
+        "description": "Wähle einen Datenpunkt anhand von Name, Modul, Unit-ID und Registeradresse.",
+        "data": {
+          "datapoint": "Datenpunkt"
+        }
+      },
+      "restore_datapoint": {
+        "title": "Datenpunkt wiederherstellen",
+        "description": "Wähle einen Datenpunkt anhand von Name, Modul, Unit-ID und Registeradresse.",
+        "data": {
+          "datapoint": "Datenpunkt"
+        }
+      },
+      "datapoint_details": {
+        "title": "Datenpunktdetails",
+        "description": "Neue Datenpunkte und Datenpunkte mit geänderter Unit-ID oder Registeradresse sind nur lesbar. Beim Verschieben wird die alte Adresse aus der Abfrage entfernt.",
+        "data": {
+          "name": "Name",
+          "module": "Modul",
+          "unit": "Unit-ID",
+          "address": "Registeradresse",
+          "datatype": "Datentyp",
+          "decimals": "Nachkommastellen",
+          "uom": "Maßeinheit"
+        }
+      },
+      "confirm_remove": {
+        "title": "Entfernen bestätigen",
+        "description": "{datapoint} aus der Suche und Abfrage entfernen? Du kannst den Datenpunkt später über dieses Menü wiederherstellen.",
+        "data": {
+          "confirm": "Diesen Datenpunkt entfernen"
+        }
+      },
+      "installation": {
         "data": {
           "extra_modules": "Weitere TopTronic E-Module"
         },

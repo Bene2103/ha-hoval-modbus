@@ -11,10 +11,12 @@ from homeassistant.core import callback
 from homeassistant.helpers.selector import SelectSelector
 from openpyxl.utils.exceptions import InvalidFileException
 
-from .catalog import installation_modules, load_catalog
+from .catalog import Datapoint, NUMERIC_DATATYPES, installation_modules, load_catalog
 from .const import (
     CATALOG_FILENAME,
     COMPONENT_COUNTS,
+    CONF_DATAPOINT_OVERRIDES,
+    CONF_EXCLUDED_DATAPOINTS,
     CONF_EXTRA_MODULES,
     CONF_HEATING_CIRCUITS,
     CONF_HOT_WATER_CIRCUITS,
@@ -36,6 +38,7 @@ from .const import (
 _UNIT_ID_FIELDS = {
     module: f"unit_ids_{module.lower()}" for module in ("WEZ", *EXTRA_MODULES)
 }
+_DATAPOINT_MODULES = ("WEZ", "BM", *EXTRA_MODULES)
 _MODULE_LABELS = {
     "SOL": ("Solar thermal (SOL)", "Solarthermie (SOL)"),
     "FW": ("District heating controller (FW)", "Fernwärmeregler (FW)"),
@@ -185,9 +188,20 @@ class HovalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Change which modules are discovered without recreating the gateway entry."""
+    """Configure installation and datapoints for an existing gateway."""
 
     async def async_step_init(self, user_input=None):
+        menu = ["installation"]
+        gateway = getattr(self.config_entry, "runtime_data", None)
+        if gateway is not None:
+            menu.append("add_datapoint")
+            if gateway.points:
+                menu.extend(("edit_datapoint", "remove_datapoint"))
+            if gateway.configured_points.keys() - gateway.points.keys():
+                menu.append("restore_datapoint")
+        return self.async_show_menu(step_id="init", menu_options=menu)
+
+    async def async_step_installation(self, user_input=None):
         current = {**self.config_entry.data, **self.config_entry.options}
         errors = {}
         if user_input is not None:
@@ -201,10 +215,10 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
             except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException):
                 errors["base"] = "unreadable_catalog"
             else:
-                self._installation = {**self.config_entry.options, **user_input}
+                self._installation = user_input
                 return await self.async_step_unit_ids()
         return self.async_show_form(
-            step_id="init",
+            step_id="installation",
             data_schema=vol.Schema(
                 installation_fields(current, existing=True, language=self.hass.config.language)
             ),
@@ -216,5 +230,144 @@ class HovalOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is None:
             return self.async_show_form(step_id="unit_ids", data_schema=self._discovery_schema)
         return self.async_create_entry(
-            title="", data={**self._installation, **discovery_settings(user_input)},
+            title="", data={**self.config_entry.options, **self._installation, **discovery_settings(user_input)},
         )
+
+    @staticmethod
+    def _point_label(point: Datapoint) -> str:
+        return f"{point.name} · {point.module} · {point.unit}:{point.address}"
+
+    async def async_step_edit_datapoint(self, user_input=None):
+        if user_input is None:
+            return self._select_datapoint("edit_datapoint", self.config_entry.runtime_data.points)
+        self._selected_key = user_input["datapoint"]
+        return await self.async_step_datapoint_details()
+
+    async def async_step_add_datapoint(self, user_input=None):
+        self._selected_key = None
+        return await self.async_step_datapoint_details(user_input)
+
+    async def async_step_datapoint_details(self, user_input=None):
+        gateway = self.config_entry.runtime_data
+        original = gateway.points.get(self._selected_key)
+        if self._selected_key and original is None:
+            return self.async_abort(reason="datapoint_missing")
+        module = original.module if original else "WEZ"
+        manual_module = original is None or "module" in self.config_entry.options.get(
+            CONF_DATAPOINT_OVERRIDES, {}
+        ).get(self._selected_key, {})
+        datatypes = NUMERIC_DATATYPES
+        if original and original.datatype == "LIST":
+            datatypes = (*datatypes, "LIST")
+        errors = {}
+        if user_input is not None:
+            fields = {
+                "name": user_input["name"].strip(),
+                "datatype": user_input["datatype"],
+                "decimals": user_input["decimals"],
+                "uom": user_input.get("uom", "").strip(),
+            }
+            point = Datapoint(
+                user_input["unit"], user_input["address"], user_input.get("module", module), **fields,
+            )
+            moving = original is not None and point.key != original.key
+            if not point.name:
+                errors["name"] = "empty_name"
+            if point.address + point.words > 65536:
+                errors["address"] = "register_span"
+            if point.key != self._selected_key and (
+                point.key in gateway.workbook_keys or point.key in gateway.configured_points
+            ):
+                errors["address"] = "duplicate_datapoint"
+            if point.datatype == "LIST" and moving:
+                errors["datatype"] = "list_requires_workbook"
+            if not errors:
+                options = self.config_entry.options
+                overrides = dict(options.get(CONF_DATAPOINT_OVERRIDES, {}))
+                excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
+                if moving:
+                    excluded.add(original.key)
+                previous = overrides.get(point.key, {})
+                if original is None or moving or "module" in previous:
+                    fields["module"] = point.module
+                overrides[point.key] = fields
+                return self._save_datapoint_options(overrides, excluded)
+
+        module_field = {
+            vol.Required("module", default=module): SelectSelector({
+                "options": list(_DATAPOINT_MODULES), "mode": "dropdown",
+            }),
+        } if manual_module else {}
+        schema = self.add_suggested_values_to_schema(vol.Schema({
+            vol.Required("name"): str,
+            **module_field,
+            vol.Required("unit", default=original.unit if original else 1): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=65535),
+            ),
+            vol.Required("address"): vol.All(vol.Coerce(int), vol.Range(min=0, max=65535)),
+            vol.Required("datatype", default=original.datatype if original else "S16"): SelectSelector({
+                "options": list(datatypes), "mode": "dropdown",
+            }),
+            vol.Required("decimals", default=original.decimals if original else 0): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=9),
+            ),
+            vol.Optional("uom"): str,
+        }), user_input or ({
+            "name": original.name, "address": original.address, "uom": original.uom,
+        } if original else {}))
+        return self.async_show_form(step_id="datapoint_details", data_schema=schema, errors=errors)
+
+    async def async_step_remove_datapoint(self, user_input=None):
+        if user_input is None:
+            return self._select_datapoint("remove_datapoint", self.config_entry.runtime_data.points)
+        self._selected_key = user_input["datapoint"]
+        return await self.async_step_confirm_remove()
+
+    async def async_step_confirm_remove(self, user_input=None):
+        point = self.config_entry.runtime_data.points.get(self._selected_key)
+        if point is None:
+            return self.async_abort(reason="datapoint_missing")
+        if user_input is not None and user_input["confirm"]:
+            options = self.config_entry.options
+            excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ())) | {point.key}
+            return self._save_datapoint_options(options.get(CONF_DATAPOINT_OVERRIDES, {}), excluded)
+        return self.async_show_form(
+            step_id="confirm_remove",
+            data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            description_placeholders={"datapoint": self._point_label(point)},
+            errors={"confirm": "confirm_required"} if user_input is not None else {},
+        )
+
+    async def async_step_restore_datapoint(self, user_input=None):
+        gateway = self.config_entry.runtime_data
+        options = self.config_entry.options
+        excluded = set(options.get(CONF_EXCLUDED_DATAPOINTS, ()))
+        if user_input is None:
+            points = {key: point for key, point in gateway.configured_points.items() if key in excluded}
+            return self._select_datapoint("restore_datapoint", points)
+        key = user_input["datapoint"]
+        if key not in excluded or key not in gateway.configured_points:
+            return self.async_abort(reason="datapoint_missing")
+        overrides = {**options.get(CONF_DATAPOINT_OVERRIDES, {})}
+        overrides.setdefault(key, {})
+        return self._save_datapoint_options(overrides, excluded - {key})
+
+    def _select_datapoint(self, step_id, points):
+        if not points:
+            return self.async_abort(reason="datapoint_missing")
+        return self.async_show_form(step_id=step_id, data_schema=vol.Schema({
+            vol.Required("datapoint"): SelectSelector({
+                "mode": "dropdown",
+                "options": [
+                    {"value": point.key, "label": self._point_label(point)}
+                    for point in sorted(points.values(), key=lambda point: (point.unit, point.address))
+                ],
+            }),
+        }))
+
+    def _save_datapoint_options(self, overrides, excluded):
+        return self.async_create_entry(title="", data={
+            **self.config_entry.options,
+            CONF_DATAPOINT_OVERRIDES: overrides,
+            CONF_EXCLUDED_DATAPOINTS: sorted(excluded),
+        })

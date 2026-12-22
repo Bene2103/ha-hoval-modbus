@@ -12,6 +12,8 @@ from openpyxl import load_workbook
 
 from .const import (
     COMPONENT_COUNTS,
+    CONF_DATAPOINT_OVERRIDES,
+    CONF_EXCLUDED_DATAPOINTS,
     CONF_EXTRA_MODULES,
     CONF_HEATING_CIRCUITS,
     CONF_SOLAR,
@@ -27,6 +29,7 @@ from .const import (
 )
 
 _TYPE_BITS = {"U8": 8, "S8": 8, "S16": 16, "U16": 16, "U32": 32, "S32": 32, "S64": 64, "LIST": 16}
+NUMERIC_DATATYPES = tuple(datatype for datatype in _TYPE_BITS if datatype != "LIST")
 _REQUIRED = {"Register Address", "UnitId", "UnitName", "DatapointName", "TypeName", "Decimal"}
 _IDENTITY = ("FunctionGroup", "FunctionNumber", "DatapointId", "TypeName")
 _LOGGER = logging.getLogger(__name__)
@@ -423,6 +426,32 @@ def filter_catalog(points: dict[str, Datapoint], settings: dict) -> dict[str, Da
         and _include_component(point, limits)
         and _include_diagnostics(point, limits)
     }
+
+
+def apply_datapoint_options(
+    catalog: dict[str, Datapoint], settings: dict
+) -> tuple[dict[str, Datapoint], dict[str, Datapoint]]:
+    """Return all configured definitions and the subset enabled for polling."""
+    configured = catalog.copy()
+    for key, fields in settings.get(CONF_DATAPOINT_OVERRIDES, {}).items():
+        original = catalog.get(key)
+        if "module" in fields:
+            unit, address = map(int, key.split(":"))
+            configured[key] = Datapoint(unit=unit, address=address, **fields)
+        elif original is not None:
+            overrides = {
+                field: fields[field]
+                for field in ("name", "datatype", "decimals", "uom")
+                if field in fields
+            }
+            if overrides.get("datatype", original.datatype) != original.datatype:
+                overrides.update(
+                    labels=(), write_range=None, write_mask=0,
+                    uses_datatype_write_limits=False, switch_output=False,
+                )
+            configured[key] = replace(original, **overrides)
+    excluded = set(settings.get(CONF_EXCLUDED_DATAPOINTS, ()))
+    return configured, {key: point for key, point in configured.items() if key not in excluded}
 
 
 def blocks(points: Iterable[Datapoint]) -> Iterator[list[Datapoint]]:

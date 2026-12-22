@@ -17,9 +17,13 @@ from openpyxl.utils.exceptions import InvalidFileException
 from pymodbus.client import AsyncModbusTcpClient
 from pymodbus.exceptions import ModbusException, ModbusIOException
 
-from .catalog import Datapoint, blocks, component_limits, filter_catalog, installation_modules, load_catalog
+from .catalog import (
+    Datapoint, apply_datapoint_options, blocks, component_limits, filter_catalog,
+    installation_modules, load_catalog,
+)
 from .const import (
     CATALOG_FILENAME,
+    CONF_DATAPOINT_OVERRIDES,
     CONF_EXTRA_MODULES,
     CONF_HEATING_CIRCUITS,
     CONF_REGISTER_TYPE,
@@ -80,6 +84,9 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             update_interval=timedelta(seconds=entry.data[CONF_SCAN_INTERVAL]),
         )
         self.points = {}
+        self.configured_points = {}
+        self.workbook_keys: set[str] = set()
+        self.managed_keys: set[str] = set()
         self.installation = {**entry.data, **entry.options}
         self.found = set()
         self.data = {}
@@ -126,13 +133,18 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             )
         except (OSError, ValueError, KeyError, BadZipFile, InvalidFileException) as err:
             raise UpdateFailed(f"Cannot load {CATALOG_FILENAME}: {err}") from err
-        self.points = filter_catalog(catalog, self.installation)
+        workbook_points = filter_catalog(catalog, self.installation)
+        self.workbook_keys = set(catalog)
+        self.configured_points, self.points = apply_datapoint_options(workbook_points, self.installation)
+        self.managed_keys = self.points.keys() & self.installation.get(CONF_DATAPOINT_OVERRIDES, {}).keys()
         cache = await self.store.async_load() or {}
-        self.found = self.points.keys() & (set(cache.get("found", [])) | (registered or set()))
+        self.found = self.managed_keys | (
+            self.points.keys() & (set(cache.get("found", [])) | (registered or set()))
+        )
         unit_ids = self.installation.get(CONF_UNIT_IDS, {})
         if not unit_ids.get("SOL"):
             self.solar_alternate_keys = self.found & set(cache.get("solar_alternate_keys", []))
-        automatic = [point for point in self.points.values() if not unit_ids.get(point.module)]
+        automatic = [point for point in workbook_points.values() if not unit_ids.get(point.module)]
         solar_points = sorted(
             (
                 point for point in automatic
@@ -141,7 +153,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             key=lambda point: (point.key != _SOL_REFERENCE, point.address),
         )
         self.scan_plan = list(blocks(
-            point for point in self.points.values() if unit_ids.get(point.module)
+            point for point in workbook_points.values() if unit_ids.get(point.module)
         ))
         self.scan_plan.extend([point] for point in solar_points)
         self.scan_plan.extend(blocks(
@@ -182,7 +194,7 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
             if cache.get("scan_plan_version") == _SCAN_PLAN_VERSION:
                 self.scan_cursor = min(cache.get("scan_cursor", 0), len(self.scan_plan))
         elif previous_scope and cache.get("scan_complete") and _scope_only_narrows_discovery(
-            previous_scope, self.scan_scope, catalog, self.points
+            previous_scope, self.scan_scope, catalog, workbook_points
         ):
             self.scan_complete = True
             self.scan_cursor = len(self.scan_plan)
@@ -435,13 +447,23 @@ class HovalCoordinator(DataUpdateCoordinator[dict[str, int | float | str]]):
                 break
             if index <= self.scan_cursor:
                 continue
+            # Keep the workbook plan stable so changes to a datapoint do not rewind
+            # discovery. Manually managed points are already polled by the coordinator.
+            eligible = [
+                point for point in block if point.key in self.points and point.key not in self.managed_keys
+            ]
+            if not eligible:
+                self.scan_cursor = index
+                continue
             if self.scan_unit != block[0].unit:
                 self.scan_unit = block[0].unit
                 self._notify_scan_listeners()
             while not self.scan_stop.is_set():
                 try:
                     sequence = self.write_sequence
-                    values = await self._read_block(block)
+                    values = {}
+                    for remaining in blocks(eligible):
+                        values.update(await self._read_block(remaining))
                     break
                 except (UpdateFailed, ModbusException, OSError):
                     if not self.scan_stop.is_set():
